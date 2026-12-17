@@ -1,0 +1,20 @@
+# Local state, exports and secrets
+.tide/
+*.db
+*.db-*
+*.sqlite*
+*.json
+*.log
+*.pem
+*.key
+.env*
+snapshot.js
+extra.js
+__pycache__/
+*.py[cod]
+.venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.zip

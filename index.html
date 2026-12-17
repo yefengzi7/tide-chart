@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tide · 现货看盘</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="workspace.css">
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+  <symbol id="collapse" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
+  <symbol id="reset" viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></symbol>
+  <symbol id="chart-type" viewBox="0 0 24 24"><path d="M5 3v5m0 9v4M3 8h4v9H3zM13 2v3m0 8v6M11 5h4v8h-4zM20 6v5m0 6v5m-2-11h4v6h-4z"/></symbol>
+  <symbol id="line" viewBox="0 0 24 24"><path d="M2 18l7-8 5 4 8-10"/></symbol>
+  <symbol id="indicator" viewBox="0 0 24 24"><path d="M3 20h18M5 16v-5m6 5V8m6 8v-4M3 8l7-5 6 4 5-4"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+</svg>
+<header>
+  <div class="brand"><svg width="32" height="30" viewBox="0 0 32 30" fill="none"><path d="M2 17 10 5l5 8 5-8h9L15 26l-5-8-2 3H2" fill="#608cff"/><path d="m15 13 5-8h9L15 26z" fill="#87c5ff"/></svg>Tide</div>
+  <span class="divider"></span><b class="title">现货看盘</b>
+  <a id="mode" style="color:var(--gold);font-size:12px"></a>
+  <span class="spacer"></span>
+  <div class="slot">
+    <button id="storage" title="工作区与备份" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M5 17a5 5 0 0 1 0-10 7 7 0 0 1 13 2 4.5 4.5 0 1 1 0 9M8 15l3 3 6-7"/></svg><span id="saveStatus">正在读取</span><svg><use href="#down"/></svg></button>
+    <div class="menu" id="backup" hidden>
+      <b>本地工作区</b><p id="dbInfo"></p>
+      <button id="exportFile">导出备份 · JSON</button>
+      <button id="importFile">导入备份…</button>
+      <input type="file" accept=".json,application/json" id="restoreFile" hidden>
+    </div>
+  </div>
+  <span id="status" role="status">连接中</span>
+  <time id="clock"></time>
+  <span class="divider"></span>
+  <button id="theme" title="切换明暗主题"><svg><use href="#sun"/></svg></button>
+</header>
+<main>
+  <section>
+    <div class="quote">
+      <div class="slot">
+        <button id="pair" aria-label="切换交易对" aria-expanded="false"></button>
+        <div class="menu" hidden id="pairs"></div>
+      </div>
+      <div class="last"><strong id="last"></strong><div id="delta"></div></div>
+      <div class="metric">24h 最高<span id="high"></span></div>
+      <div class="metric">24h 最低<span id="low"></span></div>
+      <div class="metric">24h 成交量 <small id="unit"></small><span id="volume"></span></div>
+      <div class="metric">24h 成交额 (USDT)<span id="turnover"></span></div>
+    </div>
+    <div class="toolbar">
+      <div id="periods"></div>
+      <div class="slot">
+        <button id="more" title="全部周期" aria-expanded="false"><span></span><svg><use href="#down"/></svg></button>
+        <div class="menu" id="allPeriods" hidden></div>
+      </div>
+      <span class="divider"></span>
+      <button id="type" title="切换折线图"><svg><use href="#chart-type"/></svg></button>
+      <div class="slot">
+        <button id="indicators" aria-expanded="false" title="管理指标"><svg><use href="#indicator"/></svg><span>指标</span></button>
+        <div class="menu" hidden id="settings">
+          <label><input type="checkbox" checked id="fast">MA 7</label>
+          <label><input type="checkbox" checked id="slow">MA 25</label>
+          <label><input type="checkbox" checked id="vol">成交量</label>
+        </div>
+      </div>
+      <button id="replay" title="选择回放起点"><svg viewBox="0 0 24 24"><path d="M12 6v12l-9-6zM21 6v12l-9-6z"/></svg>回放</button>
+      <button id="layers" title="管理图层" aria-label="图层" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>图层</span></button>
+      <span class="spacer"></span>
+      <button id="older" title="加载更早的 K 线"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l4 2"/></svg><span>更早</span></button>
+      <button id="home" title="恢复默认视图"><svg><use href="#reset"/></svg></button>
+      <button id="focus" title="展开或收起图表"><svg><use href="#expand"/></svg></button>
+    </div>
+    <div class="workspace">
+      <nav id="tools" aria-label="画图工具"></nav>
+      <div id="stage">
+        <div id="plot"></div>
+        <svg id="ink" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="legend"><div id="ohlc"></div><div id="averages"></div></div>
+        <div id="volumeLabel"></div>
+        <div id="hint" hidden></div>
+        <div id="brush" hidden>
+          <button id="editName" title="编辑名称或标注"></button>
+          <input type="color" id="color" title="线条颜色" aria-label="线条颜色">
+          <select id="thick" aria-label="线条粗细"><option value="1">细线</option><option value="2">中线</option><option value="3">粗线</option></select>
+          <select id="dash" aria-label="线型"><option value="solid">实线</option><option value="dash">虚线</option><option value="dot">点线</option></select>
+          <label id="shareLabel"><input type="checkbox" id="share">跨周期</label>
+          <button id="lock"></button>
+          <button id="dismiss" title="取消选择">×</button>
+        </div>
+      </div>
+    </div>
+    <div id="choose" class="deck" hidden>
+      <b>选择回放起点</b><span>点击图中任一根已收盘 K 线</span>
+      <button id="quick">从最近 60 根开始</button>
+      <button id="cancel">取消</button>
+    </div>
+    <div id="player" class="deck" hidden>
+      <button id="pickAgain" title="重选起点">重选</button>
+      <button id="back" title="上一根 (←)"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5v14L8 12z"/></svg></button>
+      <button id="play" aria-label="播放"></button>
+      <button id="next" title="下一根 (→)"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5v14l10-7z"/></svg></button>
+      <div class="pace">
+        <select id="speed" aria-label="回放速度">
+          <option value=".5">每 2 秒 1 根</option><option value="1" selected>每秒 1 根</option><option value="2">每秒 2 根</option><option value="5">每秒 5 根</option><option value="10">每秒 10 根</option>
+        </select>
+        <span id="paceText"></span>
+      </div>
+      <time id="replayTime"></time>
+      <input type="range" id="seek" min="1" aria-label="回放进度">
+      <span id="count"></span>
+      <button id="extend" hidden>继续加载</button>
+      <button id="exit">退出回放</button>
+    </div>
+  </section>
+  <div id="drawer" hidden>
+    <h2>图层管理<button id="closeDrawer" aria-label="关闭图层">×</button></h2>
+    <div id="layerMeta"></div>
+    <div id="layerList"></div>
+  </div>
+  <aside>
+    <h2>自选行情<span>USDT</span></h2>
+    <div class="columns watch"><span>币种</span><span>24h 走势</span><span>最新价</span><span>24h 涨跌</span></div>
+    <div id="watch"></div>
+    <h2 class="tradesTitle">最新成交<span id="tapePair"></span></h2>
+    <div class="columns tape"><span>价格 (USDT)</span><span id="sizeUnit"></span><span>时间</span></div>
+    <div id="tape"></div>
+  </aside>
+</main>
+<footer>
+  <span id="source"></span><span class="spacer"></span>
+  <a href="https://www.tradingview.com/" target="_blank" rel="noopener" title="TradingView Lightweight Charts™ Copyright (с) 2025 TradingView, Inc. https://www.tradingview.com/">TradingView Lightweight Charts™</a>
+</footer>
+<dialog id="editor">
+  <form id="editForm">
+    <b id="editTitle">编辑标注</b>
+    <input id="editText" maxlength="80" autocomplete="off" required aria-label="名称或文字">
+    <div><button type="button" id="cancelEdit">取消</button><button type="submit" id="confirmEdit">确定</button></div>
+  </form>
+</dialog>
+<dialog id="restoreDialog">
+  <form method="dialog">
+    <b>导入工作区</b>
+    <p id="importSummary"></p>
+    <p>保留现有画线，合并备份中的画线，并恢复备份里的视图和看盘设置。</p>
+    <div><button value="cancel">取消</button><button value="merge">确认合并</button></div>
+  </form>
+</dialog>
+<script src="vendor/lightweight-charts.standalone.production.js"></script>
+<script src="demo.js"></script>
+<script src="app.js"></script>
+<script src="drawings.js"></script>
+<script src="replay.js"></script>
+<script src="workspace.js"></script>
+<script src="feed.js"></script>
+</body>
+</html>

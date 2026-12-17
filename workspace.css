@@ -1,0 +1,52 @@
+[hidden]{display:none!important}
+#storage{font-size:12px;gap:6px}
+#storage svg:first-child{color:var(--up)}
+#storage svg:last-child{width:13px}
+#storage.warn,#storage.warn svg:first-child{color:var(--gold)}
+#backup{width:212px;right:0;left:auto;font-size:13px;padding:12px}
+#backup b,#backup p{display:block;margin:4px 8px}
+#backup p{color:var(--sub);font-size:12px;line-height:1.65;margin-bottom:10px}
+#backup button{border-top:1px solid var(--rule);border-radius:0;padding-left:8px}
+#tools{gap:clamp(0px,calc(2vh - 14px),5px);padding:5px 0}
+#tools button{padding:clamp(3px,calc(2vh - 10px),7px)}
+#tools .divider{margin:2px}
+#tools button svg{width:18px;height:18px}
+#ink [data-text]{pointer-events:all;cursor:pointer}
+#layers[aria-expanded=true],#confirmEdit,#brush .on{background:var(--active);color:var(--accent)}
+#brush{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);max-width:98%;display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:5px;z-index:4;box-shadow:0 6px 22px #0003;border:1px solid var(--rule);background:var(--bar);border-radius:7px;font-size:12px;width:max-content}
+#brush select,#editText{background:var(--bg);border:1px solid var(--rule);color:var(--ink);border-radius:5px;padding:5px;font:inherit}
+#editName{max-width:104px;overflow:hidden;color:var(--accent)}
+#color{width:24px;height:24px;padding:0;background:none;border:0;cursor:pointer}
+#brush input{margin:0}
+#dismiss,#closeDrawer{font-size:19px;padding:1px 6px}
+#drawer{width:clamp(300px,25vw,392px);border-left:1px solid var(--rule);background:var(--bg);display:flex;flex-direction:column}
+#drawer:not([hidden])+aside{display:none}
+#layerMeta,#layerList p{padding:0 18px 14px;color:var(--sub);font-size:12px;line-height:1.8}
+#layerList{overflow-y:auto}
+.layer{display:flex;align-items:center;gap:2px;border-top:1px solid var(--rule);padding:10px 9px 10px 15px;font-size:12px}
+.layer.active{background:var(--active);box-shadow:inset 3px 0 var(--accent)}
+.layer button{padding:5px;flex:none}
+.layer .item{flex:1;min-width:0;display:block;text-align:left}
+.item b,.item small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item b{font-size:13px;font-weight:550;color:var(--ink)}
+.item small{font-size:11px;margin-top:5px;color:var(--dim)}
+.layer .held{color:var(--gold)}
+.layer .muted{opacity:.55}
+.layer button svg{width:16px;height:16px}
+#editor{border:1px solid var(--rule);border-radius:10px;padding:20px;background:var(--bar);color:var(--ink);width:min(335px,90vw);box-shadow:0 12px 42px #0004}
+#editor::backdrop{background:#080b124d}
+#editText{width:100%;margin:18px 0;padding:9px}
+#editForm div{display:flex;justify-content:flex-end;gap:8px}
+#editForm button{padding:7px 15px}
+#restoreDialog{background:var(--bar);color:var(--ink);padding:22px;border-radius:10px;border:1px solid var(--rule);width:min(365px,90vw)}
+#restoreDialog::backdrop{background:#080b1260}
+#restoreDialog p{font-size:13px;line-height:1.6;color:var(--sub)}
+#restoreDialog form div{display:flex;justify-content:flex-end;gap:12px}
+#restoreDialog button[value=merge]{background:var(--active);color:var(--accent)}
+#hint{z-index:6}
+@media(max-width:1240px){#layers span{display:none}}
+@media(max-width:1140px) and (min-width:931px),(max-width:830px){#periods button:nth-child(2),#periods button:nth-child(3){display:none}}
+@media(max-width:930px){#drawer{position:absolute;right:0;top:190px;bottom:30px;z-index:7;box-shadow:-6px 6px 22px #0002}}
+@media(max-width:730px){#drawer{top:166px}#backup{right:-60px}#storage{padding:5px 0}header{gap:7px}}
+@media(max-width:420px){#storage svg:last-child,#storage svg:first-child{display:none}#storage{font-size:11px}.brand{font-size:18px}#tools button{padding:3px}}
+@media(max-height:680px){#tools{gap:0}#tools button{padding:3px}#tools button svg{width:16px;height:16px}}
