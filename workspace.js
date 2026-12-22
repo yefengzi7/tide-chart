@@ -19,6 +19,8 @@ function validShape(s){
 }
 function validate(data){
   if(data?.version!==2||![data.items,data.views,data.prefs].every(x=>x&&typeof x==='object'&&!Array.isArray(x)))throw Error('备份格式不正确');
+  // Workspaces saved before HYPE was added have only the original six symbols.
+  if(!Object.hasOwn(data.items,'HYPE'))data.items.HYPE=[];
   for(const c of coins){
     if(!Array.isArray(data.items[c]))throw Error('缺少币种');
     data.items[c].forEach(validShape);
@@ -96,7 +98,8 @@ function migrate(){
 function preferences(){
   if(!ready)return;
   book.prefs={...book.prefs,light:document.documentElement.classList.contains('light'),lineMode,magnetic,
-    fast:$('fast').checked,slow:$('slow').checked,vol:$('vol').checked};
+    fast:$('fast').checked,slow:$('slow').checked,vol:$('vol').checked,
+    volScaleMode,priceScaleMode};
   if(!replay)Object.assign(book.prefs,{coin,period});
   persist();
 }
@@ -106,6 +109,17 @@ function applySettings(){
   $('theme').querySelector('use').setAttribute('href',p.light?'#moon':'#sun');
   theme();
   if(lineMode!==!!p.lineMode)$('type').onclick();
+  if(['quantile','sqrt','linear'].includes(p.volScaleMode)){
+    volScaleMode=p.volScaleMode;
+    $('volScaleMode').textContent=volModeLabels[volScaleMode];
+    $('volScaleMode').classList.toggle('active',volScaleMode!=='linear');
+  }
+  if(['normal','log','percent'].includes(p.priceScaleMode)){
+    priceScaleMode=p.priceScaleMode;
+    const lcMode=priceScaleMode==='log'?LC.PriceScaleMode.Logarithmic:priceScaleMode==='percent'?LC.PriceScaleMode.Percentage:LC.PriceScaleMode.Normal;
+    chart.priceScale('right').applyOptions({mode:lcMode});
+    updateScaleButtons();
+  }
   for(const k of ['fast','slow','vol']){
     if($(k).checked!==(p[k]!==false)){
       $(k).checked=p[k]!==false;

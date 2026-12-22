@@ -5,7 +5,7 @@ const localSite=['127.0.0.1','localhost'].includes(location.hostname);
 const demo=!localSite||new URLSearchParams(location.search).has('demo');
 function sampleMarket(symbol,index,intervals){
   const market={trades:[],ticker:[]};
-  const basePrice=[64000,3200,145,550,.65,.12][index];
+  const basePrice={BTC:64000,ETH:3200,SOL:145,BNB:550,XRP:.65,DOGE:.12,HYPE:26}[symbol];
   const end=Date.UTC(2025,0,6);
   let seed=161+index;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);

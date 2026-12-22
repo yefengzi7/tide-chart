@@ -13,10 +13,44 @@
 #tools button svg{width:18px;height:18px}
 #ink [data-text]{pointer-events:all;cursor:pointer}
 #layers[aria-expanded=true],#confirmEdit,#brush .on{background:var(--active);color:var(--accent)}
-#brush{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);max-width:98%;display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:5px;z-index:4;box-shadow:0 6px 22px #0003;border:1px solid var(--rule);background:var(--bar);border-radius:7px;font-size:12px;width:max-content}
-#brush select,#editText{background:var(--bg);border:1px solid var(--rule);color:var(--ink);border-radius:5px;padding:5px;font:inherit}
+#brush{position:absolute;bottom:34px;left:50%;transform:translateX(-50%);max-width:calc(100% - 16px);display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:5px 7px;z-index:5;box-shadow:0 8px 26px #0005;border:1px solid var(--rule);background:var(--bar);border-radius:8px;font-size:12px;width:max-content}
+#brush.floating{bottom:auto;transform:none}
+#brush select,#editText{background:var(--bg);border:1px solid var(--rule);color:var(--ink);border-radius:5px;padding:4px 5px;font:inherit}
+#brush #deleteShape{color:var(--dn)}
+#brush #deleteShape:hover:not(:disabled){background:#f25d7720}
+#brush #alertBtn.on{background:#f4ba5728;color:var(--gold)}
+#volInk{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:hidden}
+#volControls{position:absolute;right:82px;top:0;z-index:3;display:flex;align-items:center;gap:2px;background:var(--bg);padding:1px 3px;border-radius:5px;border:1px solid transparent}
+#volControls button{padding:2px 6px;font-size:11px;color:var(--dim);border-radius:4px;height:22px;line-height:1}
+#volControls button:hover{color:var(--ink);background:var(--hover)}
+#volControls button.active{color:var(--accent);background:var(--active)}
+#volControls button svg{width:13px;height:13px}
+#priceBadge{position:absolute;right:0;z-index:3;pointer-events:none;padding:3px 2px 3px 4px;background:var(--bg);display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box}
+#priceBadgeVal{font-size:12px;font-weight:600;line-height:18px;padding:1px 6px;border-radius:3px 3px 0 0;color:#fff;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+#priceBadgeVal.solo{border-radius:3px}
+#priceBadgeTimer{font-size:10px;line-height:14px;padding:0 5px 1px;border-radius:0 0 3px 3px;color:#ffffffdd;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+#priceBadge.up #priceBadgeVal{background:var(--up)}
+#priceBadge.up #priceBadgeTimer{background:#12947b}
+#priceBadge.dn #priceBadgeVal{background:var(--dn)}
+#priceBadge.dn #priceBadgeTimer{background:#c54259}
+:root.light #priceBadge.up #priceBadgeTimer{background:#007a63}
+:root.light #priceBadge.dn #priceBadgeTimer{background:#b52c44}
+#scaleControls{position:absolute;right:6px;bottom:4px;z-index:4;display:flex;align-items:center;gap:2px;background:var(--bg);padding:1px 2px;border-radius:4px}
+#scaleControls button{padding:2px 5px;font-size:11px;line-height:15px;color:var(--dim);border-radius:3px;min-width:22px;justify-content:center}
+#scaleControls button:hover{color:var(--ink);background:var(--hover)}
+#scaleControls button.selected{color:var(--accent);background:var(--active)}
 #editName{max-width:104px;overflow:hidden;color:var(--accent)}
-#color{width:24px;height:24px;padding:0;background:none;border:0;cursor:pointer}
+#palette{display:flex;align-items:center;gap:6px;padding:3px 5px}
+#palette button{width:18px;height:18px;padding:0;border-radius:50%;background:var(--swatch);border:1px solid #80808055}
+#palette button[aria-pressed=true]{box-shadow:0 0 0 2px var(--bar),0 0 0 3px var(--ink)}
+#palette button:hover:not(:disabled){transform:scale(1.13)}
+#color{width:26px;height:26px;padding:0;background:none;border:0;cursor:pointer}
+#hex{box-sizing:border-box;width:73px;font:12px monospace;padding:5px;border-radius:4px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
+#brush{justify-content:center}
+#brush.drafting #editName{opacity:1;color:var(--ink)}
+#brush.drafting #lock,#brush.drafting #shareLabel,#brush.drafting #thick,#brush.drafting #dash,#brush.drafting #alertBtn,#brush.drafting #deleteShape{display:none}
+#stage:has(#brush:not([hidden])) #hint{bottom:auto;top:65px}
+@media(max-width:740px){#brush{gap:3px}#brush label{padding:5px 4px}#palette{gap:5px}}
 #brush input{margin:0}
 #dismiss,#closeDrawer{font-size:19px;padding:1px 6px}
 #drawer{width:clamp(300px,25vw,392px);border-left:1px solid var(--rule);background:var(--bg);display:flex;flex-direction:column}

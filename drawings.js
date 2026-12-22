@@ -1,5 +1,5 @@
 'use strict';
-const ink=$('ink'), scale=chart.timeScale();
+const ink=$('ink'), volInk=$('volInk'), scale=chart.timeScale();
 const tools={
   pointer:['光标 / 选择','M12 2v6m0 8v6M2 12h6m8 0h6M12 11v2'],
   trend:['趋势线','M6 18 18 6M2 18a2 2 0 1 0 4 0 2 2 0 1 0-4 0M18 5a2 2 0 1 0 4 0 2 2 0 1 0-4 0'],
@@ -11,17 +11,26 @@ const tools={
   measure:['涨跌幅测量','M3 19h18M3 5h18M12 5v14M8 9l4-4 4 4M8 15l4 4 4-4'],
   text:['文字标注','M4 7V4h16v3M12 4v16m-4 0h8'],
   magnet:['磁吸高低点','M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3zM4 8h5m6 0h5'],
-  undo:['撤销','M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2'],
+  undo:['撤销 (Ctrl+Z)','M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2'],
+  redo:['重做 (Ctrl+Y)','M15 5l6 6-6 6M21 11H9a6 6 0 0 0-6 6v2'],
+  lockAll:['锁定全部画线','M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4M12 15v2'],
   hide:['隐藏 / 显示画线','M2 12Q12-3 22 12 12 27 2 12M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
   remove:['删除选中图形 / 清空','M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7']
 };
 for(const [key,[name,d]] of Object.entries(tools)){
-  if(key==='magnet')$('tools').insertAdjacentHTML('beforeend','<span class="divider"></span>');
+  if(['trend','fib','magnet'].includes(key))$('tools').insertAdjacentHTML('beforeend','<span class="divider"></span>');
   $('tools').insertAdjacentHTML('beforeend','<button id="tool-'+key+'" aria-label="'+name+'"><svg viewBox="0 0 24 24"><path d="'+d+'"/></svg></button>');
   $('tool-'+key).onclick=()=>action(key);
 }
-let shapes=[],undos=[],tool='pointer',selected=-1,hiddenInk=false,anchor=null,cursor=null,drag=null;
-let second=null;
+let shapes=[],undos=[],redos=[],tool='pointer',selected=-1,hiddenInk=false,lockAllInk=false,anchor=null,cursor=null,drag=null;
+let second=null,extendDraft=false;
+function trendColor(){
+  const color=book.prefs.trendColor;
+  return typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)?color:css('accent');
+}
+function trendStyle(){
+  return {color:trendColor(),extendRight:extendDraft};
+}
 let hintTimer,clearUntil=0;
 function hint(message,ms=2600){
   clearTimeout(hintTimer);
@@ -29,7 +38,7 @@ function hint(message,ms=2600){
   if(ms)hintTimer=setTimeout(()=>$('hint').hidden=true,ms);
 }
 function loadDrawings(){
-  shapes=[];undos=[];selected=-1;hiddenInk=false;clearUntil=0;drag=null;
+  shapes=[];undos=[];redos=[];selected=-1;hiddenInk=false;clearUntil=0;drag=null;
   if(!replay)shapes=book.items[coin];
   $('tool-hide').classList.remove('selected');
   setTool('pointer');
@@ -43,12 +52,14 @@ function save(){
 function checkpoint(){
   undos.push(structuredClone(shapes));
   if(undos.length>50)undos.shift();
+  redos=[];
 }
 function setTool(name){
   tool=name;anchor=null;second=null;cursor=null;
+  extendDraft=false;
   updatePanels();
   ink.classList.toggle('capture',name!=='pointer'||picking);
-  for(const k of Object.keys(tools))if(k!=='hide'&&k!=='magnet')$('tool-'+k).classList.toggle('selected',name===k);
+  for(const k of Object.keys(tools))if(!['hide','magnet','lockAll'].includes(k))$('tool-'+k).classList.toggle('selected',name===k);
   hint(name==='pointer'?'':tools[name][0]+(['level','text'].includes(name)?' · 点击放置':name==='channel'?' · 依次点击起点、终点和通道边界':' · 点击起点和终点，Esc 取消'),0);
 }
 function action(k){
@@ -58,6 +69,12 @@ function action(k){
     magnetic=!magnetic;$('tool-magnet').classList.toggle('selected',magnetic);
     preferences();hint(magnetic?'磁吸已开启 · 靠近影线端点时吸附':'磁吸已关闭');return;
   }
+  if(k==='lockAll'){
+    lockAllInk=!lockAllInk;
+    $('tool-lockAll').classList.toggle('selected',lockAllInk);
+    updatePanels();
+    hint(lockAllInk?'已锁定全部画线':'已解除全部画线锁定');return;
+  }
   if(k==='hide'){
     hiddenInk=!hiddenInk;
     $('tool-hide').classList.toggle('selected',hiddenInk);
@@ -66,10 +83,20 @@ function action(k){
   if(k==='undo'){
     setTool('pointer');
     if(!undos.length)return hint('暂无可撤销的操作');
+    redos.push(structuredClone(shapes));
+    if(redos.length>50)redos.shift();
     shapes=undos.pop();selected=-1;save();return;
+  }
+  if(k==='redo'){
+    setTool('pointer');
+    if(!redos.length)return hint('暂无可重做的操作');
+    undos.push(structuredClone(shapes));
+    if(undos.length>50)undos.shift();
+    shapes=redos.pop();selected=-1;save();return;
   }
   if(k==='remove'){
     setTool('pointer');
+    if(lockAllInk)return hint('全部画线已锁定，请先解锁');
     if(selected>=0&&shapes[selected].locked)return hint('请先解锁图形');
     if(!shapes.some(s=>inPeriod(s)&&!s.locked))return hint('当前没有可删除的画线');
     if(selected<0&&Date.now()>clearUntil){
@@ -87,9 +114,12 @@ function atPointer(e){
   const rect=ink.getBoundingClientRect();
   const x=Math.max(0,Math.min(rect.width,e.clientX-rect.left));
   const y=Math.max(0,Math.min(rect.height,e.clientY-rect.top));
-  const index=Math.max(0,Math.min(rows.length-1,Math.round(scale.coordinateToLogical(x))));
+  const trend=tool==='trend'||(drag&&shapes[selected]?.kind==='trend');
+  const pos=Math.max(0,Math.round(scale.coordinateToLogical(x)));
+  const index=trend&&!picking?pos:Math.min(rows.length-1,pos);
   let price=plots.candle.coordinateToPrice(y);
   const row=rows[index];
+  if(!row)return {time:futureTime(rows.at(-1).time,index-rows.length+1,period),price};
   let nearest=13,snap=false;
   if(magnetic&&!picking){
     for(const p of [row.high,row.low]){
@@ -109,7 +139,7 @@ ink.addEventListener('pointerdown',e=>{
     if(!shapes[selected]){selected=-1;return}
     updatePanels();
     const end=e.target.dataset.end;
-    if(shapes[selected].locked)return;
+    if(lockAllInk||shapes[selected].locked)return;
     if(end){checkpoint();drag=end;ink.setPointerCapture(e.pointerId)}
     return;
   }
@@ -126,10 +156,12 @@ ink.addEventListener('pointerdown',e=>{
 });
 function finishShape(shape){
   checkpoint();
+  if(shape.kind==='trend')Object.assign(shape,trendStyle());
   shapes.push({...shape,id:uid(),period,created:rows.at(-1).time});
   selected=shapes.length-1;save();setTool('pointer');
 }
 ink.addEventListener('pointermove',e=>{
+  if(!rows.length)return;
   if(drag&&shapes[selected]){
     const pt=atPointer(e),s=shapes[selected];
     if(!['ray','channel'].includes(s.kind)||drag==='c'||s[drag==='a'?'b':'a'].time!==pt.time)s[drag]=pt;
@@ -145,7 +177,10 @@ document.addEventListener('keydown',e=>{
     selected=-1;setTool('pointer');e.preventDefault();
   }
   if((e.key==='Delete'||e.key==='Backspace')&&selected>=0){action('remove');e.preventDefault()}
-  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){action('undo');e.preventDefault()}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+    action(e.shiftKey?'redo':'undo');e.preventDefault();
+  }
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){action('redo');e.preventDefault()}
 });
 const fibLevels=[[0,'#91a1b8'],[.236,'#e47182'],[.382,'#edac46'],[.5,'#32ba91'],[.618,'#21afc6'],[.786,'#598ef8'],[1,'#aa87ee']];
 function line(x,y,u,v,color,dash='',width=1.45){
@@ -155,7 +190,20 @@ function label(x,y,text,color){
   return '<text x="'+x+'" y="'+y+'" fill="'+color+'" font-size="12" stroke="var(--bg)" stroke-width="3" paint-order="stroke">'+escapeText(text)+'</text>';
 }
 function inPeriod(s){return replay||s.shared||s.period===period}
+// Keep future endpoints in market time, without inserting placeholder candles.
+function futureTime(last,steps,p){
+  if(p!=='1Mutc')return last+steps*intervals[p][1];
+  const d=new Date(last*1000);
+  return Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+steps,1)/1000;
+}
 function logicalTime(ts){
+  const last=rows.at(-1).time;
+  if(ts>last&&period==='1Mutc'){
+    const date=new Date(ts*1000),base=new Date(last*1000);
+    const months=(date.getUTCFullYear()-base.getUTCFullYear())*12+date.getUTCMonth()-base.getUTCMonth();
+    const start=futureTime(last,months,period),end=futureTime(last,months+1,period);
+    return rows.length-1+months+(ts-start)/(end-start);
+  }
   let lo=0,hi=rows.length;
   while(lo<hi){const mid=(lo+hi)>>1;if(rows[mid].time<=ts)lo=mid+1;else hi=mid}
   const i=Math.max(0,lo-1),row=rows[i];
@@ -164,7 +212,7 @@ function logicalTime(ts){
 }
 function coord(pt){
   // Lightweight Charts returns zero for fractional logical indices.
-  const pos=logicalTime(pt.time),i=Math.floor(pos);
+  const pos=logicalTime(pt.time),i=Math.max(0,Math.min(rows.length-2,Math.floor(pos)));
   const left=scale.logicalToCoordinate(i),right=scale.logicalToCoordinate(i+1);
   const y=plots.candle.priceToCoordinate(pt.price);
   if(left===null||right===null||y===null)return null;
@@ -191,6 +239,9 @@ function graphic(s,i,w){
     const text=s.name||'文字标注';
     out+=label(x+5,y,text,color);
     if(active)out+='<rect x="'+x+'" y="'+(y-16)+'" width="'+(12+text.length*12)+'" height="20" fill="transparent" data-text="1" data-shape="'+i+'"/>';
+  }else if(s.kind==='trend'&&s.extendRight&&Math.abs(x-u)>.001){
+    const end=Math.max(w,x,u);
+    segment(Math.min(x,u),x<u?y:v,end,y+(end-x)*(v-y)/(u-x),color);
   }else if(s.kind==='ray'){
     const end=u>x?w:0;
     segment(x,y,end,y+(v-y)*(end-x)/(u-x||1),color);
@@ -226,7 +277,11 @@ function graphic(s,i,w){
     }
     segment(x,y,u,v,c);
   }
-  if(active&&selected===i&&!s.locked){
+  if(s.alert&&['level','trend','ray'].includes(s.kind)){
+    const ay=s.kind==='level'?y:(y+v)/2, ax=s.kind==='level'?Math.max(16,w-110):(x+u)/2;
+    out+='<circle cx="'+ax+'" cy="'+ay+'" r="4" fill="var(--gold)" stroke="var(--bg)" stroke-width="1.5"/>';
+  }
+  if(active&&selected===i&&!s.locked&&!lockAllInk){
     for(const end of (single?['a']:s.c?['a','b','c']:['a','b'])){
       let [cx,cy]=end==='a'?a:end==='c'?coord(s.c):b;
       if(s.kind==='level')cx=Math.max(12,Math.min(w-12,cx));
@@ -235,14 +290,94 @@ function graphic(s,i,w){
   }
   return out;
 }
+function extremeMarkers(w,h){
+  if(lineMode||rows.length<2)return '';
+  const range=scale.getVisibleLogicalRange();
+  if(!range)return '';
+  const from=Math.max(0,Math.floor(range.from));
+  const to=Math.min(rows.length-1,Math.ceil(range.to));
+  if(from>to)return '';
+  let hiIdx=from, loIdx=from;
+  for(let i=from+1;i<=to;i++){
+    if(rows[i].high>rows[hiIdx].high)hiIdx=i;
+    if(rows[i].low<rows[loIdx].low)loIdx=i;
+  }
+  let out='';
+  const drawMark=(idx,val,isHigh)=>{
+    const x=scale.logicalToCoordinate(idx), y=plots.candle.priceToCoordinate(val);
+    if(x===null||y===null||x<2||x>w-2||y<4||y>h-4)return;
+    const text=price(val);
+    const goLeft=x>w-92;
+    const ty=isHigh?Math.max(13,y+3):Math.min(h-5,y+4);
+    const tx=goLeft?x-6:x+6;
+    const anchor=goLeft?'end':'start';
+    const display=goLeft?text+' →':'← '+text;
+    out+='<text x="'+tx+'" y="'+ty+'" text-anchor="'+anchor+'" fill="var(--ink)" opacity=".88" font-size="11" font-weight="500" stroke="var(--bg)" stroke-width="3" paint-order="stroke">'+display+'</text>';
+  };
+  drawMark(hiIdx,rows[hiIdx].high,true);
+  if(loIdx!==hiIdx)drawMark(loIdx,rows[loIdx].low,false);
+  return out;
+}
+let previousVolSVG='';
+function paintVolClips(w){
+  const panes=chart.panes();
+  if(!$('vol').checked||panes.length<2||volPaneState==='collapsed'){
+    if(previousVolSVG){volInk.innerHTML='';previousVolSVG=''}
+    return;
+  }
+  const vh=panes[1].getHeight();
+  if(volInk.width.baseVal.value!==w)volInk.setAttribute('width',w);
+  if(volInk.height.baseVal.value!==vh)volInk.setAttribute('height',vh);
+  let out='';
+  if(volScaleMode==='quantile'&&volCap>0&&rows.length){
+    const range=scale.getVisibleLogicalRange();
+    if(range){
+      const from=Math.max(0,Math.floor(range.from));
+      const to=Math.min(rows.length-1,Math.ceil(range.to));
+      const topY=Math.max(24,Math.round(vh*0.24));
+      for(let i=from;i<=to;i++){
+        if(rows[i].volume>volCap){
+          const x=scale.logicalToCoordinate(i);
+          if(x===null||x<2||x>w-2)continue;
+          const col=rows[i].close>=rows[i].open?'var(--up)':'var(--dn)';
+          out+='<path d="M'+(x-3)+' '+(topY+3)+' L'+x+' '+(topY-2)+' L'+(x+3)+' '+(topY+3)+' Z" fill="'+col+'"/>';
+        }
+      }
+    }
+  }
+  if(out!==previousVolSVG){volInk.innerHTML=out;previousVolSVG=out}
+}
+function positionFloatingBrush(w,h){
+  const brush=$('brush');
+  if(brush.hidden||tool==='trend'||selected<0||!shapes[selected]){
+    brush.classList.remove('floating');
+    brush.style.left='';brush.style.top='';
+    return;
+  }
+  const s=shapes[selected];
+  const a=coord(s.a), b=['level','text'].includes(s.kind)?a:coord(s.b);
+  if(!a||!b){brush.classList.remove('floating');brush.style.left='';brush.style.top='';return}
+  brush.classList.add('floating');
+  const cx=s.kind==='level'?w/2:(a[0]+b[0])/2;
+  const topY=Math.min(a[1],b[1]);
+  const bw=brush.offsetWidth||360, bh=brush.offsetHeight||38;
+  const left=Math.max(8,Math.min(Math.max(8,w-bw-8),cx-bw/2));
+  let top=topY-bh-14;
+  if(top<54)top=Math.min(h-bh-12,Math.max(a[1],b[1])+16);
+  top=Math.max(54,Math.min(Math.max(54,h-bh-10),top));
+  brush.style.left=Math.round(left)+'px';
+  brush.style.top=Math.round(top)+'px';
+}
 let previousSVG='';
 function paintInk(){
   requestAnimationFrame(paintInk);
   if(!rows.length)return;
+  volumePosition();
+  updatePriceBadge();
   const w=scale.width(),h=chart.panes()[0].getHeight();
   if(ink.width.baseVal.value!==w)ink.setAttribute('width',w);
   if(ink.height.baseVal.value!==h)ink.setAttribute('height',h);
-  let out='';
+  let out=extremeMarkers(w,h);
   if(!hiddenInk&&!picking)shapes.forEach((s,i)=>{out+=graphic(s,i,w)});
   if(cursor&&(picking||tool!=='pointer')){
     const pos=coord(cursor);
@@ -254,12 +389,38 @@ function paintInk(){
         out+=line(0,y,w,y,'var(--dim)','3 4');
         out+=label(Math.max(3,w-87),y-6,price(cursor.price),'var(--ink)');
         if(cursor.snap)out+='<circle cx="'+x+'" cy="'+y+'" r="5" stroke="var(--accent)" fill="var(--bg)" stroke-width="2"/>';
-        if(anchor)out+=graphic({kind:tool,a:anchor,b:second||cursor,c:second?cursor:null},-1,w);
+        if(anchor)out+=graphic({kind:tool,a:anchor,b:second||cursor,c:second?cursor:null,
+          ...(tool==='trend'?trendStyle():{})},-1,w);
       }
       out+=label(Math.max(5,Math.min(x+7,w-123)),h-9,stamp(cursor.time),'var(--accent)');
     }
   }
   if(out!==previousSVG){ink.innerHTML=out;previousSVG=out}
+  paintVolClips(w);
+  positionFloatingBrush(w,h);
+}
+function linePriceAt(s,ts){
+  if(s.kind==='level')return s.a.price;
+  if(!s.b||s.b.time===s.a.time)return null;
+  if(s.kind==='trend'&&!s.extendRight&&ts>Math.max(s.a.time,s.b.time))return null;
+  return s.a.price+(s.b.price-s.a.price)*(ts-s.a.time)/(s.b.time-s.a.time);
+}
+function checkAlerts(oldPx,newPx){
+  if(replay||!rows.length||oldPx===newPx)return;
+  const nowTs=rows.at(-1).time;
+  let changed=false;
+  for(const s of shapes){
+    if(!s.alert||s.hidden||!inPeriod(s))continue;
+    const target=linePriceAt(s,nowTs);
+    if(target===null)continue;
+    const crossed=(oldPx<target&&newPx>=target)||(oldPx>target&&newPx<=target);
+    if(crossed){
+      s.alert=false;changed=true;
+      const labelName=s.name||tools[s.kind][0];
+      hint('价格预警触发：'+coin+'/USDT 触及「'+labelName+'」('+price(target)+')',6000);
+    }
+  }
+  if(changed)save();
 }
 requestAnimationFrame(paintInk);
 function escapeText(value){
@@ -281,26 +442,46 @@ $('cancelEdit').onclick=()=>$('editor').close();
 $('editor').onclose=()=>{if(tool==='text')setTool('pointer')};
 function changeShape(index,field,value){
   const s=shapes[index];
-  if(!s||s.locked&&!['hidden','locked'].includes(field))return hint('请先解锁图形');
+  if(!s)return;
+  if(lockAllInk&&!['hidden','locked'].includes(field))return hint('全部画线已锁定，请先解锁');
+  if(s.locked&&!['hidden','locked','alert'].includes(field))return hint('请先解锁图形');
   checkpoint();s[field]=value;save();
 }
 function rename(index){
   const s=shapes[index];
+  if(lockAllInk)return hint('全部画线已锁定，请先解锁');
   if(s.locked)return hint('请先解锁图形');
   editString(s.kind==='text'?'编辑文字':'重命名图层',s.name||tools[s.kind][0],v=>changeShape(index,'name',v));
 }
 function updatePanels(){
-  const s=shapes[selected];
-  $('brush').hidden=!s||hiddenInk||s.hidden||!inPeriod(s)||picking||tool!=='pointer';
+  const draft=tool==='trend';
+  const s=draft?{kind:'trend',...trendStyle()}:shapes[selected];
+  $('brush').classList.toggle('drafting',draft);
+  $('brush').hidden=hiddenInk||picking||(!draft&&(!s||s.hidden||!inPeriod(s)||tool!=='pointer'));
   if(s){
+    const locked=!!s.locked||lockAllInk;
     $('editName').textContent=s.name||tools[s.kind][0];
     $('color').value=s.color||css('accent');
+    $('hex').value=$('color').value.toUpperCase();
+    $('palette').hidden=false;
+    $('hex').hidden=s.kind!=='trend';
+    $('extendLabel').hidden=s.kind!=='trend';
+    $('extendRight').checked=!!s.extendRight;
+    for(const b of $('palette').children){
+      b.disabled=locked;
+      b.setAttribute('aria-pressed',String(b.dataset.color===$('color').value));
+    }
     $('thick').value=s.width||1;
     $('dash').value=s.dash||(s.kind==='level'?'dash':'solid');
     $('thick').hidden=$('dash').hidden=s.kind==='text';
     $('share').checked=!!s.shared;
     $('shareLabel').hidden=!!replay;
-    for(const key of ['editName','color','thick','dash','share'])$(key).disabled=!!s.locked;
+    $('alertBtn').hidden=!!replay||!['level','trend','ray'].includes(s.kind);
+    $('alertBtn').classList.toggle('on',!!s.alert);
+    $('alertBtn').textContent=s.alert?'已设预警':'预警';
+    for(const key of ['editName','color','hex','extendRight','thick','dash','share','deleteShape'])$(key).disabled=locked;
+    $('alertBtn').disabled=lockAllInk;
+    $('editName').disabled=draft||locked;
     $('lock').textContent=s.locked?'解锁':'锁定';
     $('lock').classList.toggle('on',!!s.locked);
   }
@@ -308,8 +489,46 @@ function updatePanels(){
 }
 $('editName').onclick=()=>rename(selected);
 $('lock').onclick=()=>changeShape(selected,'locked',!shapes[selected].locked);
-$('dismiss').onclick=()=>{selected=-1;updatePanels()};
-$('color').onchange=e=>changeShape(selected,'color',e.target.value);
+$('alertBtn').onclick=()=>{
+  const s=shapes[selected];
+  if(!s)return;
+  changeShape(selected,'alert',!s.alert);
+  hint(s.alert?'已开启价格触线预警':'已关闭价格预警');
+};
+$('deleteShape').onclick=()=>action('remove');
+$('dismiss').onclick=()=>{selected=-1;setTool('pointer')};
+function chooseColor(color){
+  const s=shapes[selected];
+  if(s&&(s.locked||lockAllInk))return;
+  const draft=tool==='trend';
+  if(draft||s?.kind==='trend')book.prefs.trendColor=color;
+  if(draft){updatePanels();persist()}
+  else if(s)changeShape(selected,'color',color);
+}
+for(const [name,color] of Object.entries({
+  '蓝色':'#578bff','青色':'#00b7cb','绿色':'#16b886','黄色':'#efb02e',
+  '橙色':'#ff843d','红色':'#f04f65','紫色':'#a775f8','灰色':'#929bad'
+})){
+  const button=document.createElement('button');
+  button.title=name;button.setAttribute('aria-label',name);
+  button.dataset.color=color;button.style.setProperty('--swatch',color);
+  button.onclick=()=>chooseColor(color);
+  $('palette').append(button);
+}
+$('color').onchange=e=>chooseColor(e.target.value);
+$('hex').onchange=e=>{
+  const value=e.target.value.trim().replace(/^#/,'');
+  if(/^[0-9a-f]{6}$/i.test(value))chooseColor('#'+value.toLowerCase());
+  else{updatePanels();hint('请输入六位色值，例如 #FF8630')}
+};
+$('hex').onkeydown=e=>{
+  if(e.key==='Enter')e.target.blur();
+  if(e.key==='Escape'){updatePanels();e.target.blur()}
+};
+$('extendRight').onchange=e=>{
+  if(tool==='trend')extendDraft=e.target.checked;
+  else changeShape(selected,'extendRight',e.target.checked);
+};
 $('dash').onchange=e=>changeShape(selected,'dash',e.target.value);
 $('thick').onchange=e=>changeShape(selected,'width',Number(e.target.value));
 $('share').onchange=e=>changeShape(selected,'shared',e.target.checked);

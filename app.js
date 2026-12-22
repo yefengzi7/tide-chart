@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const LC = LightweightCharts;
-const precision = {BTC:2, ETH:2, SOL:2, BNB:2, XRP:4, DOGE:5};
+const precision = {BTC:2, ETH:2, SOL:2, BNB:2, XRP:4, DOGE:5, HYPE:3};
 const coins = Object.keys(precision);
 const intervals = {
   '1s':['1秒',1], '1m':['1分',60], '5m':['5分',300], '15m':['15分',900],
@@ -17,7 +17,8 @@ const icons = {
   SOL: '<circle cx="12" cy="12" r="12" fill="#090a10"/><path fill="#3cf4b1" d="M7 5h13l-3 3H4z"/><path fill="#729de9" d="M4 10.5h13l3 3H7z"/><path fill="#ab65ff" d="M7 16h13l-3 3H4z"/>',
   BNB: '<circle cx="12" cy="12" r="12" fill="#f6b917"/><path fill="white" d="M12 3 6 9l2 2 4-4 4 4 2-2zM12 21l-6-6 2-2 4 4 4-4 2 2zM3 12l2-2 2 2-2 2zm7 0 2-2 2 2-2 2zm7 0 2-2 2 2-2 2z"/>',
   XRP: '<circle cx="12" cy="12" r="12" fill="#353d4b"/><path stroke="white" fill="none" stroke-width="2" d="M5 6l4 4q3 3 6 0l4-4M5 18l4-4q3-3 6 0l4 4"/>',
-  DOGE: '<circle cx="12" cy="12" r="12" fill="#c6a449"/><text x="12" y="18" text-anchor="middle" font-size="17" font-weight="bold" fill="white">Ð</text>'
+  DOGE: '<circle cx="12" cy="12" r="12" fill="#c6a449"/><text x="12" y="18" text-anchor="middle" font-size="17" font-weight="bold" fill="white">Ð</text>',
+  HYPE: '<circle cx="12" cy="12" r="12" fill="#092d2b"/><path fill="#97fce4" d="M3 12C3 7 5 4 7.5 4c3 0 3.1 5.8 6 5.8 2.2 0 2.7-3.4 4.6-3.4 2 0 2.9 2.9 2.9 5.6s-.9 5.6-2.9 5.6c-1.9 0-2.4-3.4-4.6-3.4-2.9 0-3 5.8-6 5.8C5 20 3 17 3 12Z"/>'
 };
 const icon = c => '<svg class="coin" viewBox="0 0 24 24">'+icons[c]+'</svg>';
 const css = key => getComputedStyle(document.documentElement).getPropertyValue('--'+key).trim();
@@ -91,68 +92,264 @@ const chart=LC.createChart($('plot'),{
   autoSize:true,
   layout:{fontFamily:'Segoe UI, Microsoft YaHei UI, sans-serif',fontSize:12},
   localization:{locale:'zh-CN',timeFormatter:stamp,priceFormatter:n=>price(n)},
-  timeScale:{timeVisible:true,secondsVisible:false,borderVisible:false,rightOffset:7,
+  timeScale:{timeVisible:true,secondsVisible:false,borderVisible:false,rightOffset:12,
     tickMarkFormatter:tick},
-  rightPriceScale:{borderVisible:false,minimumWidth:76,scaleMargins:{top:.18,bottom:.07}},
+  rightPriceScale:{borderVisible:false,minimumWidth:78,scaleMargins:{top:.09,bottom:.09}},
   crosshair:{mode:LC.CrosshairMode.Normal}
 });
-plots.candle=chart.addSeries(LC.CandlestickSeries,{borderVisible:false});
-plots.line=chart.addSeries(LC.AreaSeries,{visible:false,lineWidth:2,lineColor:'#638fff',topColor:'#5287ff44',bottomColor:'#5287ff00'});
+let volScaleMode='quantile', volPaneState='normal', volCap=0, priceScaleMode='normal';
+function volVal(v){return volScaleMode==='sqrt'?Math.sqrt(Math.max(0,v)):v}
+function computeVolCap(){
+  if(!rows.length||volScaleMode!=='quantile'){volCap=0;return 0}
+  const range=chart.timeScale().getVisibleLogicalRange();
+  const from=range?Math.max(0,Math.floor(range.from)):0;
+  const to=range?Math.min(rows.length-1,Math.ceil(range.to)):rows.length-1;
+  const vals=[];
+  for(let i=from;i<=to;i++)if(rows[i].volume>0)vals.push(rows[i].volume);
+  if(vals.length<8){volCap=0;return 0}
+  vals.sort((a,b)=>a-b);
+  const p96=vals[Math.min(vals.length-1,Math.floor((vals.length-1)*0.96))];
+  const maxVal=vals[vals.length-1];
+  volCap=(p96>0&&maxVal>p96*1.15)?p96*1.12:0;
+  return volCap;
+}
+plots.candle=chart.addSeries(LC.CandlestickSeries,{borderVisible:false,lastValueVisible:false,priceLineVisible:true});
+plots.line=chart.addSeries(LC.AreaSeries,{visible:false,lineWidth:2,lineColor:'#638fff',topColor:'#5287ff44',bottomColor:'#5287ff00',lastValueVisible:false,priceLineVisible:true});
 for(const id of ['fast','slow']){
   plots[id]=chart.addSeries(LC.LineSeries,{lineWidth:1.5,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false});
   $(id).onchange=()=>{plots[id].applyOptions({visible:$(id).checked});legend()};
 }
-plots.vol=chart.addSeries(LC.HistogramSeries,{priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false},1);
-plots.vol.priceScale().applyOptions({scaleMargins:{top:.23,bottom:.03},borderVisible:false});
-chart.panes()[0].setStretchFactor(4);
-function volumePosition(){
-  $('volumeLabel').style.top=(chart.panes()[0].getHeight()+5)+'px';
-}
-new ResizeObserver(()=>requestAnimationFrame(volumePosition)).observe($('plot'));
-$('vol').onchange=()=>{
-  const visible=$('vol').checked;
-  plots.vol.moveToPane(visible?1:0);
-  plots.vol.applyOptions({visible});
-  $('volumeLabel').hidden=!visible;
-  if(visible){
-    plots.vol.priceScale().applyOptions({scaleMargins:{top:.23,bottom:.03}});
-    chart.panes()[0].setStretchFactor(4);
-    chart.panes()[1].setStretchFactor(1);
+plots.vol=chart.addSeries(LC.HistogramSeries,{
+  priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false,
+  autoscaleInfoProvider:base=>{
+    const info=base();
+    if(!info||!info.priceRange)return info;
+    if(volScaleMode==='quantile'){
+      const cap=computeVolCap();
+      if(cap>0&&info.priceRange.maxValue>cap){
+        return {priceRange:{minValue:0,maxValue:cap},margins:info.margins};
+      }
+    }
+    return {priceRange:{minValue:0,maxValue:info.priceRange.maxValue},margins:info.margins};
   }
-  requestAnimationFrame(volumePosition);
+},1);
+plots.volMa5=chart.addSeries(LC.LineSeries,{lineWidth:1.2,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null},1);
+plots.volMa10=chart.addSeries(LC.LineSeries,{lineWidth:1.2,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false,autoscaleInfoProvider:()=>null},1);
+plots.vol.priceScale().applyOptions({scaleMargins:{top:.24,bottom:.02},borderVisible:false});
+chart.panes()[0].setStretchFactor(4);
+function rightAxisWidth(){
+  return Math.max(78,$('plot').clientWidth-chart.timeScale().width());
+}
+let lastPane0H=-1,lastPane1H=-1,lastAxisW=-1;
+function volumePosition(force=false){
+  const panes=chart.panes();
+  const h0=panes[0]?.getHeight()||0;
+  const h1=panes[1]?.getHeight()||0;
+  const aw=rightAxisWidth();
+  if(!force&&h0===lastPane0H&&h1===lastPane1H&&aw===lastAxisW)return;
+  lastPane0H=h0;lastPane1H=h1;lastAxisW=aw;
+  const visible=$('vol').checked&&panes.length>1;
+  $('volumeLabel').hidden=!visible;
+  $('volControls').hidden=!visible;
+  $('volInk').hidden=!visible||volPaneState==='collapsed';
+  if(visible){
+    $('volumeLabel').style.top=(h0+5)+'px';
+    $('volControls').style.top=(h0+4)+'px';
+    $('volControls').style.right=(aw+8)+'px';
+    $('volInk').style.top=h0+'px';
+  }
+}
+new ResizeObserver(()=>requestAnimationFrame(()=>volumePosition(true))).observe($('plot'));
+function applyVolPaneState(){
+  const visible=$('vol').checked;
+  const showSeries=visible&&volPaneState!=='collapsed';
+  for(const s of [plots.vol,plots.volMa5,plots.volMa10]){
+    s.moveToPane(visible?1:0);
+    s.applyOptions({visible:showSeries});
+  }
+  if(visible&&chart.panes().length>1){
+    plots.vol.priceScale().applyOptions({scaleMargins:{top:.24,bottom:.02},borderVisible:false});
+    if(volPaneState==='collapsed'){
+      chart.panes()[0].setStretchFactor(12);
+      chart.panes()[1].setStretchFactor(.35);
+    }else if(volPaneState==='maximized'){
+      chart.panes()[0].setStretchFactor(.45);
+      chart.panes()[1].setStretchFactor(4);
+    }else{
+      chart.panes()[0].setStretchFactor(4);
+      chart.panes()[1].setStretchFactor(1);
+    }
+  }
+  $('volCollapse').classList.toggle('active',volPaneState==='collapsed');
+  $('volCollapse').title=volPaneState==='collapsed'?'展开成交量':'折叠成交量';
+  $('volCollapse').querySelector('path').setAttribute('d',volPaneState==='collapsed'?'M6 15l6-6 6 6':'M6 9l6 6 6-6');
+  $('volMaximize').classList.toggle('active',volPaneState==='maximized');
+  $('volMaximize').title=volPaneState==='maximized'?'还原成交量高度':'最大化成交量';
+  requestAnimationFrame(()=>volumePosition(true));
+}
+$('vol').onchange=()=>{
+  if($('vol').checked&&volPaneState==='collapsed')volPaneState='normal';
+  applyVolPaneState();
 };
+$('volCollapse').onclick=()=>{
+  volPaneState=volPaneState==='collapsed'?'normal':'collapsed';
+  applyVolPaneState();
+};
+$('volMaximize').onclick=()=>{
+  volPaneState=volPaneState==='maximized'?'normal':'maximized';
+  applyVolPaneState();
+};
+$('volClose').onclick=()=>{
+  $('vol').checked=false;
+  volPaneState='normal';
+  applyVolPaneState();
+  if(typeof preferences==='function')preferences();
+};
+function refreshVolumeSeries(){
+  plots.vol.applyOptions({
+    priceFormat:volScaleMode==='sqrt'
+      ?{type:'custom',formatter:v=>compact(v*v),minMove:.01}
+      :{type:'volume'}
+  });
+  if(!rows.length)return;
+  plots.vol.setData(rows.map(volumePoint));
+  for(const [id,key,n] of [['volMa5','volMa5',5],['volMa10','volMa10',10]]){
+    let sum=0;
+    const data=[];
+    rows.forEach((r,i)=>{
+      sum+=r.volume-(rows[i-n]?.volume||0);
+      if(i>=n-1){r[key]=sum/n;data.push({time:r.time,value:volVal(r[key])})}
+      else r[key]=undefined;
+    });
+    plots[id].setData(data);
+  }
+  plots.vol.priceScale().applyOptions({autoScale:true});
+  legend();
+}
+const volModeLabels={quantile:'分位',sqrt:'√开方',linear:'线性'};
+$('volScaleMode').onclick=()=>{
+  const order=['quantile','sqrt','linear'];
+  volScaleMode=order[(order.indexOf(volScaleMode)+1)%order.length];
+  $('volScaleMode').textContent=volModeLabels[volScaleMode];
+  $('volScaleMode').classList.toggle('active',volScaleMode!=='linear');
+  refreshVolumeSeries();
+  if(typeof preferences==='function')preferences();
+};
+$('volScaleMode').classList.add('active');
+function updateScaleButtons(){
+  const auto=chart.priceScale('right').options().autoScale;
+  $('scaleAuto').classList.toggle('selected',!!auto);
+  $('scaleLog').classList.toggle('selected',priceScaleMode==='log');
+  $('scalePercent').classList.toggle('selected',priceScaleMode==='percent');
+}
+function setPriceScaleMode(mode){
+  priceScaleMode=mode;
+  const lcMode=mode==='log'?LC.PriceScaleMode.Logarithmic:mode==='percent'?LC.PriceScaleMode.Percentage:LC.PriceScaleMode.Normal;
+  chart.priceScale('right').applyOptions({mode:lcMode});
+  updateScaleButtons();
+  if(typeof preferences==='function')preferences();
+}
+$('scaleLog').onclick=()=>setPriceScaleMode(priceScaleMode==='log'?'normal':'log');
+$('scalePercent').onclick=()=>setPriceScaleMode(priceScaleMode==='percent'?'normal':'percent');
+$('scaleAuto').onclick=()=>{
+  const next=!chart.priceScale('right').options().autoScale;
+  chart.priceScale('right').applyOptions({autoScale:next});
+  updateScaleButtons();
+};
+$('plot').addEventListener('dblclick',e=>{
+  if(e.offsetX>=chart.timeScale().width()){
+    chart.priceScale('right').applyOptions({autoScale:true});
+    updateScaleButtons();
+  }
+},true);
+$('plot').addEventListener('pointerup',()=>setTimeout(updateScaleButtons,0),true);
+function formatCountdown(sec){
+  sec=Math.max(0,Math.floor(sec));
+  if(sec>=86400){
+    const d=Math.floor(sec/86400),h=Math.floor((sec%86400)/3600),m=Math.floor((sec%3600)/60);
+    return d+'天 '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+  }
+  const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60;
+  const pad=v=>String(v).padStart(2,'0');
+  return h>0?pad(h)+':'+pad(m)+':'+pad(s):pad(m)+':'+pad(s);
+}
+let lastBadgeKey='';
+function updatePriceBadge(){
+  const badge=$('priceBadge');
+  if(!rows.length){badge.hidden=true;return}
+  const lastBar=rows.at(-1);
+  const series=lineMode?plots.line:plots.candle;
+  const y=series.priceToCoordinate(lastBar.close);
+  const h0=chart.panes()[0]?.getHeight()||0;
+  if(y===null||y<-16||y>h0+16){badge.hidden=true;return}
+  let valText=price(lastBar.close);
+  if(priceScaleMode==='percent'){
+    const range=chart.timeScale().getVisibleLogicalRange();
+    const baseIdx=range?Math.max(0,Math.min(rows.length-1,Math.ceil(range.from))):0;
+    const basePrice=rows[baseIdx]?.close||lastBar.open;
+    if(basePrice>0)valText=signed((lastBar.close/basePrice-1)*100)+'%';
+  }
+  let timerText='';
+  if(!replay&&!demo&&typeof barEnd==='function'){
+    const endMs=barEnd([lastBar.time*1000],period);
+    const rem=(endMs-Date.now())/1000;
+    if(rem>=0&&rem<=intervals[period][1]+86400*32)timerText=formatCountdown(rem);
+  }
+  const aw=rightAxisWidth();
+  const cls=dir(lastBar.close-lastBar.open);
+  const top=Math.max(1,Math.min(h0-(timerText?38:24),Math.round(y-12)));
+  const key=valText+'|'+timerText+'|'+cls+'|'+top+'|'+aw;
+  if(key===lastBadgeKey&&!badge.hidden)return;
+  lastBadgeKey=key;
+  badge.hidden=false;
+  badge.className=cls;
+  badge.style.width=aw+'px';
+  badge.style.top=top+'px';
+  $('priceBadgeVal').textContent=valText;
+  $('priceBadgeVal').classList.toggle('solo',!timerText);
+  $('priceBadgeTimer').textContent=timerText;
+  $('priceBadgeTimer').hidden=!timerText;
+}
 function theme(){
   chart.applyOptions({
-    layout:{background:{type:LC.ColorType.Solid,color:css('bg')},textColor:css('sub'),panes:{separatorColor:css('rule'),enableResize:false}},
+    layout:{background:{type:LC.ColorType.Solid,color:css('bg')},textColor:css('sub'),panes:{separatorColor:css('rule'),separatorHoverColor:css('accent'),enableResize:true}},
     grid:{vertLines:{color:css('grid')},horzLines:{color:css('grid')}},
     crosshair:{vertLine:{color:css('dim')},horzLine:{color:css('dim')}}
   });
   plots.candle.applyOptions({upColor:css('up'),downColor:css('dn'),wickUpColor:css('up'),wickDownColor:css('dn')});
   plots.fast.applyOptions({color:css('gold')});
   plots.slow.applyOptions({color:css('purple')});
+  plots.volMa5.applyOptions({color:css('gold')});
+  plots.volMa10.applyOptions({color:css('purple')});
   times.up=css('up')+'a8';times.dn=css('dn')+'a8';
   if(rows.length) plots.vol.setData(rows.map(volumePoint));
 }
-function volumePoint(r){return {time:r.time,value:r.volume,color:times[dir(r.close-r.open)]}}
+function volumePoint(r){return {time:r.time,value:volVal(r.volume),color:times[dir(r.close-r.open)]}}
 function legend(){
   const r=rows.find(b=>b.time===hover) || rows.at(-1);
   if(!r){
     for(const id of ['ohlc','averages','volumeLabel'])$(id).textContent='';
     return;
   }
-  const change=(r.close/r.open-1)*100, color=dir(r.close-r.open);
+  const change=(r.close/r.open-1)*100, amp=(r.high-r.low)/r.open*100, color=dir(r.close-r.open);
   $('ohlc').innerHTML='<span>'+stamp(r.time)+'</span>'+['open','high','low','close'].map((k,i)=>
     '<span>'+'开高低收'[i]+' <b style="font-weight:500" class="'+color+'">'+price(r[k])+'</b></span>').join('')+
-    '<span class="'+color+'">'+signed(change)+'%</span>';
+    '<span class="'+color+'">'+signed(change)+'%</span>'+
+    '<span>振幅 <b style="font-weight:500">'+fmt(amp)+'%</b></span>';
   $('averages').innerHTML=['fast','slow'].map((id,i)=>$(id).checked?
     '<span style="color:var(--'+(i?'purple':'gold')+')">MA'+(i?25:7)+'　'+(r[id]?price(r[id]):'—')+'</span>':'').join('');
-  $('volumeLabel').innerHTML='成交量 ('+coin+')<b>'+fmt(r.volume)+'</b>';
+  const clipNote=volScaleMode==='quantile'&&volCap>0&&r.volume>volCap?'<span class="vclip">▲ 峰值截断</span>':'';
+  $('volumeLabel').innerHTML='<span>成交量 ('+coin+')<b>'+fmt(r.volume)+'</b></span>'+
+    '<span class="vma5">MA5 '+(r.volMa5?fmt(r.volMa5):'—')+'</span>'+
+    '<span class="vma10">MA10 '+(r.volMa10?fmt(r.volMa10):'—')+'</span>'+clipNote;
 }
 chart.subscribeCrosshairMove(e=>{hover=e.time;legend()});
+$('plot').addEventListener('pointerleave',()=>{if(hover!==undefined){hover=undefined;legend()}});
 function home(){
   chart.priceScale('right').applyOptions({autoScale:true});
+  updateScaleButtons();
   const n=Math.max(38,Math.min(138,Math.floor($('plot').clientWidth/9.4)));
-  chart.timeScale().setVisibleLogicalRange({from:Math.max(0,rows.length-n),to:Math.max(30,rows.length+6)});
+  chart.timeScale().setVisibleLogicalRange({from:Math.max(0,rows.length-n),to:Math.max(30,rows.length+12)});
 }
 function draw(reset=false){
   const data=replay?replay.bars.slice(0,replay.index):history[coin][period].slice().reverse();
@@ -161,7 +358,6 @@ function draw(reset=false){
   }));
   plots.candle.setData(rows);
   plots.line.setData(rows.map(r=>({time:r.time,value:r.close})));
-  plots.vol.setData(rows.map(volumePoint));
   for(const [id,n] of [['fast',7],['slow',25]]){
     let sum=0;
     const data=[];
@@ -171,7 +367,8 @@ function draw(reset=false){
     });
     plots[id].setData(data);
   }
+  refreshVolumeSeries();
   if(reset)home();
   legend();
-  requestAnimationFrame(volumePosition);
+  requestAnimationFrame(()=>{volumePosition(true);updatePriceBadge()});
 }

@@ -36,9 +36,34 @@ function socket(endpoint,args,onData){
   connect();
   return ()=>{stopped=true;clearInterval(watchdog);clearTimeout(timer);ws.close()};
 }
+function syncLastCandleWithPrice(px){
+  if(replay||!rows.length||!Number.isFinite(px))return;
+  const prev=rows.at(-1), oldClose=prev.close;
+  if(prev.close===px)return;
+  prev.close=px;
+  if(px>prev.high)prev.high=px;
+  if(px<prev.low)prev.low=px;
+  const raw=history[coin]?.[period];
+  if(raw?.[0]&&+raw[0][0]===prev.time*1000){
+    raw[0]=[raw[0][0],String(prev.open),String(prev.high),String(prev.low),String(prev.close),...raw[0].slice(5)];
+  }
+  plots.candle.update(prev);
+  plots.line.update({time:prev.time,value:prev.close});
+  plots.vol.update(volumePoint(prev));
+  for(const [id,n] of [['fast',7],['slow',25]]){
+    if(rows.length>=n){
+      prev[id]=rows.slice(-n).reduce((s,r)=>s+r.close,0)/n;
+      plots[id].update({time:prev.time,value:prev[id]});
+    }
+  }
+  legend();
+  updatePriceBadge();
+  if(typeof checkAlerts==='function')checkAlerts(oldClose,px);
+}
 function setTicker(c,t){
   if(+t.ts<+tickers[c].ts)return;
   tickers[c]=t;quote(c);
+  if(c===coin&&synced&&!replay)syncLastCandleWithPrice(+t.last);
 }
 function candleUpdate(a){
   if(!synced||replay)return;
@@ -61,6 +86,7 @@ function candleUpdate(a){
     }
     return;
   }
+  const oldClose=prev.close;
   raw[0]=a;
   Object.assign(prev,{open:+o,high:+h,low:+l,close:+c,volume:+v});
   plots.candle.update(prev);
@@ -72,7 +98,19 @@ function candleUpdate(a){
       plots[id].update({time,value:prev[id]});
     }
   }
+  for(const [id,key,n] of [['volMa5','volMa5',5],['volMa10','volMa10',10]]){
+    if(rows.length>=n){
+      prev[key]=rows.slice(-n).reduce((s,r)=>s+r.volume,0)/n;
+      plots[id].update({time,value:volVal(prev[key])});
+    }
+  }
+  if(tickers[coin]&&+tickers[coin].last!==prev.close){
+    tickers[coin]={...tickers[coin],last:String(prev.close)};
+    quote(coin);
+  }
   legend();
+  updatePriceBadge();
+  if(typeof checkAlerts==='function')checkAlerts(oldClose,prev.close);
 }
 // A missed final WebSocket message must not turn an unfinished candle into replay data.
 let pendingRepair=false;
@@ -106,12 +144,14 @@ async function refresh(){
     history[c][p]=old&&+old[0]>=edge-step ? data.concat(prior.filter(a=>+a[0]<edge)) : data;
     const reset=!old||(!synced&&data[0][0]-old[0]>step*5);
     synced=true;updatedAt[c+p]=chartTime=Date.now();draw(reset);
+    if(tickers[c]&&Date.now()-tickers[c].ts<15000)syncLastCandleWithPrice(+tickers[c].last);
   }catch{ /* Keep the last known chart, with its timestamp. */ }
   statusLine();
 }
 function statusLine(){
   const now=Date.now(),t=tickers[coin];
   $('clock').textContent=hms(now)+'  UTC+8';
+  updatePriceBadge();
   if(replay)return;
   if(demo||!rows.length){
     $('status').className='';
@@ -176,7 +216,7 @@ for(const p of periods){
     if(group==='periods'&&['30m','2H','12Hutc'].includes(p))continue;
     const b=document.createElement('button');
     b.dataset.period=p;b.textContent=intervals[p][0];
-    b.onclick=()=>select(coin,p);
+    b.onclick=()=>{b.blur();select(coin,p)};
     $(group).append(b);
   }
 }

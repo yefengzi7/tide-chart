@@ -78,16 +78,37 @@
       <div id="stage">
         <div id="plot"></div>
         <svg id="ink" xmlns="http://www.w3.org/2000/svg"></svg>
+        <svg id="volInk" xmlns="http://www.w3.org/2000/svg"></svg>
         <div id="legend"><div id="ohlc"></div><div id="averages"></div></div>
         <div id="volumeLabel"></div>
+        <div id="volControls">
+          <button id="volScaleMode" title="切换成交量缩放模式（分位截断 / 平方根 / 线性）">分位</button>
+          <button id="volCollapse" title="折叠 / 展开成交量"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+          <button id="volMaximize" title="最大化 / 还原成交量"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button>
+          <button id="volClose" title="隐藏成交量">×</button>
+        </div>
+        <div id="priceBadge" hidden>
+          <div id="priceBadgeVal"></div>
+          <div id="priceBadgeTimer"></div>
+        </div>
+        <div id="scaleControls" role="group" aria-label="价格坐标模式">
+          <button id="scalePercent" title="百分比坐标">%</button>
+          <button id="scaleLog" title="对数坐标">对数</button>
+          <button id="scaleAuto" class="selected" title="自动缩放（双击价格轴也可重置）">自动</button>
+        </div>
         <div id="hint" hidden></div>
         <div id="brush" hidden>
           <button id="editName" title="编辑名称或标注"></button>
-          <input type="color" id="color" title="线条颜色" aria-label="线条颜色">
+          <div id="palette" role="group" aria-label="线条颜色"></div>
+          <input type="color" id="color" title="自定义颜色" aria-label="线条颜色">
+          <input id="hex" type="text" aria-label="颜色代码" title="输入六位十六进制色值，回车确认" maxlength="7" autocomplete="off" spellcheck="false">
+          <label id="extendLabel"><input type="checkbox" id="extendRight">向右延伸</label>
           <select id="thick" aria-label="线条粗细"><option value="1">细线</option><option value="2">中线</option><option value="3">粗线</option></select>
           <select id="dash" aria-label="线型"><option value="solid">实线</option><option value="dash">虚线</option><option value="dot">点线</option></select>
           <label id="shareLabel"><input type="checkbox" id="share">跨周期</label>
+          <button id="alertBtn" title="价格触及该线时提醒">预警</button>
           <button id="lock"></button>
+          <button id="deleteShape" title="删除此图形">删除</button>
           <button id="dismiss" title="取消选择">×</button>
         </div>
       </div>
