@@ -346,9 +346,14 @@ function graphic(s,i,w){
   }else if(s.kind==='level'){
     segment(0,y,w,y,color,'6 3');out+=label(w-92,y-6,price(s.a.price),color);
   }else if(s.kind==='fib'){
+    const useLog=!!s.logFib&&s.a.price>0&&s.b.price>0;
     let previous=v;
     for(const [ratio,c] of fibLevels){
-      const py=v+(y-v)*ratio, value=s.b.price+(s.a.price-s.b.price)*ratio;
+      const value=useLog
+        ?Math.exp(Math.log(s.b.price)+(Math.log(s.a.price)-Math.log(s.b.price))*ratio)
+        :s.b.price+(s.a.price-s.b.price)*ratio;
+      const py=plots.candle.priceToCoordinate(value);
+      if(py===null)continue;
       rect(l,Math.min(py,previous),r-l,Math.abs(py-previous),c);
       segment(l,py,r,py,c);
       out+=label(Math.max(4,Math.min(w-133,l+5)),py-4,+(ratio*100).toFixed(1)+'%  '+price(value),c);
@@ -585,6 +590,8 @@ function updatePanels(){
     $('hex').hidden=s.kind!=='trend';
     $('extendLabel').hidden=s.kind!=='trend';
     $('extendRight').checked=!!s.extendRight;
+    $('fibLogLabel').hidden=s.kind!=='fib';
+    $('fibLog').checked=!!s.logFib;
     for(const b of $('palette').children){
       b.disabled=locked;
       b.setAttribute('aria-pressed',String(b.dataset.color===$('color').value));
@@ -597,7 +604,7 @@ function updatePanels(){
     $('alertBtn').hidden=!!replay||!['level','trend','ray'].includes(s.kind);
     $('alertBtn').classList.toggle('on',!!s.alert);
     $('alertBtn').textContent=s.alert?'已设预警':'预警';
-    for(const key of ['editName','color','hex','extendRight','thick','dash','share','dupShape','deleteShape'])$(key).disabled=locked;
+    for(const key of ['editName','color','hex','extendRight','fibLog','thick','dash','share','dupShape','deleteShape'])$(key).disabled=locked;
     $('alertBtn').disabled=lockAllInk;
     $('editName').disabled=draft||locked;
     $('lock').textContent=s.locked?'解锁':'锁定';
@@ -648,6 +655,7 @@ $('extendRight').onchange=e=>{
   if(tool==='trend')extendDraft=e.target.checked;
   else changeShape(selected,'extendRight',e.target.checked);
 };
+$('fibLog').onchange=e=>changeShape(selected,'logFib',e.target.checked);
 $('dash').onchange=e=>changeShape(selected,'dash',e.target.value);
 $('thick').onchange=e=>changeShape(selected,'width',Number(e.target.value));
 $('share').onchange=e=>changeShape(selected,'shared',e.target.checked);

@@ -25,7 +25,7 @@
 #volControls button:hover{color:var(--ink);background:var(--hover)}
 #volControls button.active{color:var(--accent);background:var(--active)}
 #volControls button svg{width:13px;height:13px}
-#priceBadge{position:absolute;right:0;z-index:3;pointer-events:none;padding:3px 2px 3px 4px;background:var(--bg);display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box}
+#priceBadge{position:absolute;right:0;z-index:3;pointer-events:none;padding:4px 2px 5px 4px;background:var(--bg);display:flex;flex-direction:column;align-items:stretch;box-sizing:border-box}
 #priceBadgeVal{font-size:12px;font-weight:600;line-height:18px;padding:1px 6px;border-radius:3px 3px 0 0;color:#fff;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 #priceBadgeVal.solo{border-radius:3px}
 #priceBadgeTimer{font-size:10px;line-height:14px;padding:0 5px 1px;border-radius:0 0 3px 3px;color:#ffffffdd;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
