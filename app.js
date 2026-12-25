@@ -74,6 +74,7 @@ function quote(c){
   $('low').textContent=price(t.low24h);
   $('volume').textContent=compact(+t.vol24h);
   $('turnover').textContent=compact(+t.volCcy24h);
+  document.title=price(t.last)+' '+coin+'/USDT · Tide';
 }
 function tape(){
   $('tape').innerHTML=trades[coin].slice(0,36).map(t=>'<div class="tape"><span class="'+(t.side==='buy'?'up':'dn')+'">'+price(t.px)+'</span><span>'+fmt(t.sz,coin==='BTC'?6:4)+'</span><span>'+hms(t.ts)+'</span></div>').join('');
@@ -371,4 +372,94 @@ function draw(reset=false){
   if(reset)home();
   legend();
   requestAnimationFrame(()=>{volumePosition(true);updatePriceBadge()});
+}
+function inlineSvgVars(svgEl){
+  let str=new XMLSerializer().serializeToString(svgEl);
+  const style=getComputedStyle(document.documentElement);
+  str=str.replace(/var\(--([a-zA-Z0-9_-]+)\)/g,(_,k)=>style.getPropertyValue('--'+k).trim()||'#888');
+  return str;
+}
+function loadImg(src){
+  return new Promise((resolve,reject)=>{
+    const img=new Image();
+    img.onload=()=>resolve(img);
+    img.onerror=reject;
+    img.src=src;
+  });
+}
+async function captureChart(mode='copy'){
+  const stage=$('stage'), rect=stage.getBoundingClientRect();
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(rect.width*dpr);
+  canvas.height=Math.round(rect.height*dpr);
+  const ctx=canvas.getContext('2d');
+  ctx.scale(dpr,dpr);
+  ctx.fillStyle=css('bg');
+  ctx.fillRect(0,0,rect.width,rect.height);
+  for(const c of $('plot').querySelectorAll('canvas')){
+    const r=c.getBoundingClientRect();
+    if(r.width&&r.height)ctx.drawImage(c,r.left-rect.left,r.top-rect.top,r.width,r.height);
+  }
+  for(const svgId of ['ink','volInk']){
+    const el=$(svgId);
+    if(!el||el.hidden||!el.innerHTML)continue;
+    const r=el.getBoundingClientRect();
+    if(!r.width||!r.height)continue;
+    const blob=new Blob([inlineSvgVars(el)],{type:'image/svg+xml;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    try{
+      const img=await loadImg(url);
+      ctx.drawImage(img,r.left-rect.left,r.top-rect.top,r.width,r.height);
+    }catch{}finally{URL.revokeObjectURL(url)}
+  }
+  const font=css('font')||'Segoe UI, sans-serif';
+  ctx.font='600 13px '+font;
+  const lastPx=rows.length?price(rows.at(-1).close):'';
+  const wm=coin+'/USDT · '+intervals[period][0]+(lastPx?' · '+lastPx:'')+' · Tide';
+  ctx.fillStyle=css('ink');
+  ctx.globalAlpha=0.9;
+  ctx.fillText(wm,18,22);
+  ctx.font='11px '+font;
+  ctx.fillStyle=css('sub');
+  ctx.fillText($('ohlc').textContent||'',18,40);
+  ctx.fillText($('averages').textContent||'',18,56);
+  const badge=$('priceBadge');
+  if(!badge.hidden){
+    const br=badge.getBoundingClientRect();
+    const bx=br.left-rect.left+4, by=br.top-rect.top+3, bw=br.width-6;
+    const val=$('priceBadgeVal').textContent, tmr=$('priceBadgeTimer').hidden?'':$('priceBadgeTimer').textContent;
+    const up=badge.classList.contains('up');
+    ctx.globalAlpha=1;
+    ctx.fillStyle=css('bg');
+    ctx.fillRect(br.left-rect.left,br.top-rect.top,br.width,br.height);
+    ctx.fillStyle=up?css('up'):css('dn');
+    ctx.fillRect(bx,by,bw,20);
+    ctx.fillStyle='#fff';
+    ctx.font='600 12px '+font;
+    ctx.textAlign='center';
+    ctx.fillText(val,bx+bw/2,by+14);
+    if(tmr){
+      ctx.fillStyle=up?'#12947b':'#c54259';
+      ctx.fillRect(bx,by+20,bw,15);
+      ctx.fillStyle='#ffffffdd';
+      ctx.font='10px '+font;
+      ctx.fillText(tmr,bx+bw/2,by+31);
+    }
+    ctx.textAlign='left';
+  }
+  const blob=await new Promise(res=>canvas.toBlob(res,'image/png'));
+  if(!blob)return hint('截图生成失败');
+  const saveFile=()=>{
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.download='Tide-'+coin+'-'+period+'-'+bj(Date.now()).slice(0,19).replaceAll(':','-')+'.png';
+    a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+    hint('高清截图已保存为 PNG');
+  };
+  if(mode==='save')return saveFile();
+  try{
+    await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+    hint('高清截图已复制到剪贴板，可直接 Ctrl+V 粘贴');
+  }catch{saveFile()}
 }

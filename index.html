@@ -70,6 +70,13 @@
       <button id="layers" title="管理图层" aria-label="图层" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>图层</span></button>
       <span class="spacer"></span>
       <button id="older" title="加载更早的 K 线"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v6l4 2"/></svg><span>更早</span></button>
+      <div class="slot">
+        <button id="shot" title="截图并复制 / 下载" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg></button>
+        <div class="menu" id="shotMenu" hidden>
+          <button id="shotCopy">复制高清截图到剪贴板</button>
+          <button id="shotSave">下载高清 PNG 图片</button>
+        </div>
+      </div>
       <button id="home" title="恢复默认视图"><svg><use href="#reset"/></svg></button>
       <button id="focus" title="展开或收起图表"><svg><use href="#expand"/></svg></button>
     </div>
@@ -107,6 +114,7 @@
           <select id="dash" aria-label="线型"><option value="solid">实线</option><option value="dash">虚线</option><option value="dot">点线</option></select>
           <label id="shareLabel"><input type="checkbox" id="share">跨周期</label>
           <button id="alertBtn" title="价格触及该线时提醒">预警</button>
+          <button id="dupShape" title="复制图形 (Ctrl+D)">复制</button>
           <button id="lock"></button>
           <button id="deleteShape" title="删除此图形">删除</button>
           <button id="dismiss" title="取消选择">×</button>
@@ -132,6 +140,13 @@
       <time id="replayTime"></time>
       <input type="range" id="seek" min="1" aria-label="回放进度">
       <span id="count"></span>
+      <span class="divider"></span>
+      <div class="simTrade">
+        <button id="simLong" title="在当前收盘价模拟开多">做多</button>
+        <button id="simShort" title="在当前收盘价模拟开空">做空</button>
+        <button id="simClose" hidden title="按当前收盘价平仓">平仓</button>
+        <button id="simStatsBtn" title="查看回放复盘统计">统计</button>
+      </div>
       <button id="extend" hidden>继续加载</button>
       <button id="exit">退出回放</button>
     </div>
@@ -167,6 +182,14 @@
     <p id="importSummary"></p>
     <p>保留现有画线，合并备份中的画线，并恢复备份里的视图和看盘设置。</p>
     <div><button value="cancel">取消</button><button value="merge">确认合并</button></div>
+  </form>
+</dialog>
+<dialog id="replayStats">
+  <form method="dialog">
+    <b>回放复盘统计</b>
+    <div id="statsGrid"></div>
+    <div id="statsTrades"></div>
+    <div><button value="close" id="closeStats">关闭</button></div>
   </form>
 </dialog>
 <script src="vendor/lightweight-charts.standalone.production.js"></script>

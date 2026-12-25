@@ -9,6 +9,8 @@ const tools={
   fib:['斐波那契回撤','M3 4h18M3 9h13M3 13h16M3 16h10M3 20h18'],
   box:['矩形区间','M4 7v13h13M7 4h13v13M2 2h5v5H2zM17 17h5v5h-5z'],
   measure:['涨跌幅测量','M3 19h18M3 5h18M12 5v14M8 9l4-4 4 4M8 15l4 4 4-4'],
+  long:['多头盈亏比','M4 13h16M4 5h16v8H4zM4 13h16v6H4zM12 10V7m-2 2 2-2 2 2'],
+  short:['空头盈亏比','M4 11h16M4 5h16v6H4zM4 11h16v8H4zM12 14v3m-2-2 2 2 2-2'],
   text:['文字标注','M4 7V4h16v3M12 4v16m-4 0h8'],
   magnet:['磁吸高低点','M4 3v10a8 8 0 0 0 16 0V3h-5v10a3 3 0 0 1-6 0V3zM4 8h5m6 0h5'],
   undo:['撤销 (Ctrl+Z)','M9 5 3 11l6 6M3 11h12a6 6 0 0 1 6 6v2'],
@@ -23,7 +25,7 @@ for(const [key,[name,d]] of Object.entries(tools)){
   $('tool-'+key).onclick=()=>action(key);
 }
 let shapes=[],undos=[],redos=[],tool='pointer',selected=-1,hiddenInk=false,lockAllInk=false,anchor=null,cursor=null,drag=null;
-let second=null,extendDraft=false;
+let second=null,extendDraft=false,moveOrigin=null,moveMoved=false;
 function trendColor(){
   const color=book.prefs.trendColor;
   return typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)?color:css('accent');
@@ -60,7 +62,7 @@ function setTool(name){
   updatePanels();
   ink.classList.toggle('capture',name!=='pointer'||picking);
   for(const k of Object.keys(tools))if(!['hide','magnet','lockAll'].includes(k))$('tool-'+k).classList.toggle('selected',name===k);
-  hint(name==='pointer'?'':tools[name][0]+(['level','text'].includes(name)?' · 点击放置':name==='channel'?' · 依次点击起点、终点和通道边界':' · 点击起点和终点，Esc 取消'),0);
+  hint(name==='pointer'?'':tools[name][0]+(['level','text','long','short'].includes(name)?' · 点击放置':name==='channel'?' · 依次点击起点、终点和通道边界':' · 点击起点和终点，Esc 取消'),0);
 }
 function action(k){
   if(picking)chooseStart(false);
@@ -110,18 +112,51 @@ function action(k){
   $('tool-hide').classList.remove('selected');
   setTool(tool===k?'pointer':k);
 }
+function timeAtLogical(pos){
+  const i=Math.max(0,Math.round(pos));
+  if(rows[i])return rows[i].time;
+  return futureTime(rows.at(-1).time,i-rows.length+1,period);
+}
+function visiblePriceSpan(){
+  const range=scale.getVisibleLogicalRange();
+  if(!range||!rows.length)return 0;
+  const from=Math.max(0,Math.floor(range.from)), to=Math.min(rows.length-1,Math.ceil(range.to));
+  let hi=-Infinity, lo=Infinity;
+  for(let i=from;i<=to;i++){if(rows[i].high>hi)hi=rows[i].high;if(rows[i].low<lo)lo=rows[i].low}
+  return hi>lo?hi-lo:0;
+}
+function duplicateSelected(){
+  if(selected<0||!shapes[selected])return;
+  if(lockAllInk)return hint('全部画线已锁定，请先解锁');
+  checkpoint();
+  const copy=structuredClone(shapes[selected]);
+  copy.id=uid();copy.locked=false;copy.alert=false;
+  if(copy.kind==='level'){
+    const span=visiblePriceSpan();
+    const dp=span?span*0.03:copy.a.price*0.005;
+    copy.a.price+=dp;copy.b.price+=dp;
+  }else{
+    for(const key of ['a','b','c']){
+      if(copy[key])copy[key].time=timeAtLogical(logicalTime(copy[key].time)+4);
+    }
+  }
+  shapes.push(copy);
+  selected=shapes.length-1;
+  save();
+  hint('已复制图形（可拖动整体平移）');
+}
 function atPointer(e){
   const rect=ink.getBoundingClientRect();
   const x=Math.max(0,Math.min(rect.width,e.clientX-rect.left));
   const y=Math.max(0,Math.min(rect.height,e.clientY-rect.top));
-  const trend=tool==='trend'||(drag&&shapes[selected]?.kind==='trend');
+  const allowFuture=tool==='trend'||tool==='long'||tool==='short'||(drag&&(drag==='move'||['trend','long','short'].includes(shapes[selected]?.kind)));
   const pos=Math.max(0,Math.round(scale.coordinateToLogical(x)));
-  const index=trend&&!picking?pos:Math.min(rows.length-1,pos);
+  const index=allowFuture&&!picking?pos:Math.min(rows.length-1,pos);
   let price=plots.candle.coordinateToPrice(y);
   const row=rows[index];
   if(!row)return {time:futureTime(rows.at(-1).time,index-rows.length+1,period),price};
   let nearest=13,snap=false;
-  if(magnetic&&!picking){
+  if(magnetic&&!picking&&drag!=='move'){
     for(const p of [row.high,row.low]){
       const distance=Math.abs(plots.candle.priceToCoordinate(p)-y);
       if(distance<nearest){nearest=distance;price=p;snap=true}
@@ -140,11 +175,30 @@ ink.addEventListener('pointerdown',e=>{
     updatePanels();
     const end=e.target.dataset.end;
     if(lockAllInk||shapes[selected].locked)return;
-    if(end){checkpoint();drag=end;ink.setPointerCapture(e.pointerId)}
+    if(end){checkpoint();drag=end;moveOrigin=null;ink.setPointerCapture(e.pointerId)}
+    else{
+      drag='move';moveMoved=false;
+      moveOrigin={logical:logicalTime(pt.time),price:pt.price,snap:structuredClone(shapes[selected])};
+      ink.setPointerCapture(e.pointerId);
+    }
     return;
   }
   if(tool==='text'){
     editString('添加文字标注','',name=>finishShape({kind:'text',a:pt,b:pt,name}));
+    return;
+  }
+  if(tool==='long'||tool==='short'){
+    const span=visiblePriceSpan();
+    const slDist=Math.max(pt.price*0.004,span?span*0.09:pt.price*0.015);
+    const tpDist=slDist*2;
+    const endTime=timeAtLogical(logicalTime(pt.time)+18);
+    const isLong=tool==='long';
+    finishShape({
+      kind:tool,
+      a:{time:pt.time,price:pt.price},
+      b:{time:endTime,price:Math.max(1e-8,isLong?pt.price-slDist:pt.price+slDist)},
+      c:{time:endTime,price:Math.max(1e-8,isLong?pt.price+tpDist:pt.price-tpDist)}
+    });
     return;
   }
   if(!anchor&&tool!=='level'){
@@ -164,12 +218,48 @@ ink.addEventListener('pointermove',e=>{
   if(!rows.length)return;
   if(drag&&shapes[selected]){
     const pt=atPointer(e),s=shapes[selected];
+    if(drag==='move'&&moveOrigin){
+      const dLog=logicalTime(pt.time)-moveOrigin.logical;
+      const dPrice=pt.price-moveOrigin.price;
+      if(!moveMoved&&(Math.abs(dLog)>=0.5||Math.abs(dPrice)>0)){checkpoint();moveMoved=true}
+      if(moveMoved){
+        for(const key of ['a','b','c']){
+          if(!moveOrigin.snap[key])continue;
+          const orig=moveOrigin.snap[key];
+          s[key]={
+            time:s.kind==='level'?orig.time:timeAtLogical(logicalTime(orig.time)+dLog),
+            price:Math.max(1e-8,orig.price+dPrice)
+          };
+        }
+      }
+      return;
+    }
+    if(['long','short'].includes(s.kind)){
+      if(drag==='a'){
+        const dp=pt.price-s.a.price;
+        s.a=pt;
+        if(s.b.time<=s.a.time)s.b.time=timeAtLogical(logicalTime(s.a.time)+4);
+        s.c.time=s.b.time;
+        if(e.shiftKey){s.b.price=Math.max(1e-8,s.b.price+dp);s.c.price=Math.max(1e-8,s.c.price+dp)}
+      }else{
+        s[drag]=pt;
+        const other=drag==='b'?'c':'b';
+        s[other].time=pt.time;
+      }
+      return;
+    }
     if(!['ray','channel'].includes(s.kind)||drag==='c'||s[drag==='a'?'b':'a'].time!==pt.time)s[drag]=pt;
   }
   else if(tool!=='pointer'||picking)cursor=atPointer(e);
 });
 ink.addEventListener('pointerleave',()=>{cursor=null});
-ink.addEventListener('lostpointercapture',()=>{if(drag){drag=null;save()}});
+ink.addEventListener('lostpointercapture',()=>{
+  if(drag){
+    const shouldSave=drag!=='move'||moveMoved;
+    drag=null;moveOrigin=null;moveMoved=false;
+    if(shouldSave)save();
+  }
+});
 $('plot').addEventListener('pointerdown',()=>{selected=-1;updatePanels()},true);
 document.addEventListener('keydown',e=>{
   if($('editor').open||$('restoreDialog').open||e.target.matches('input,select,textarea'))return;
@@ -181,6 +271,7 @@ document.addEventListener('keydown',e=>{
     action(e.shiftKey?'redo':'undo');e.preventDefault();
   }
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){action('redo');e.preventDefault()}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selected>=0){duplicateSelected();e.preventDefault()}
 });
 const fibLevels=[[0,'#91a1b8'],[.236,'#e47182'],[.382,'#edac46'],[.5,'#32ba91'],[.618,'#21afc6'],[.786,'#598ef8'],[1,'#aa87ee']];
 function line(x,y,u,v,color,dash='',width=1.45){
@@ -266,7 +357,33 @@ function graphic(s,i,w){
     segment(x,y,u,v,'var(--sub)','4 4');
   }else if(s.kind==='box'){
     rect(l,t,r-l,h,color);
+    if(active)out+='<rect x="'+l+'" y="'+t+'" width="'+(r-l)+'" height="'+h+'" fill="transparent" data-text="1" data-shape="'+i+'"/>';
     segment(x,y,u,y,color);segment(u,y,u,v,color);segment(u,v,x,v,color);segment(x,v,x,y,color);
+  }else if(s.kind==='long'||s.kind==='short'){
+    const cPt=s.c?coord(s.c):null;
+    if(!cPt)return '';
+    const [cx,cy]=cPt;
+    const x1=Math.min(x,u), x2=Math.max(x,u), bw=Math.max(12,x2-x1);
+    const isLong=s.kind==='long';
+    const entry=s.a.price, sl=s.b.price, tp=s.c.price;
+    const risk=Math.abs(entry-sl), reward=Math.abs(tp-entry);
+    const rr=risk>0?(reward/risk).toFixed(2):'∞';
+    const tpPct=(tp/entry-1)*100, slPct=(sl/entry-1)*100;
+    const tpTop=Math.min(y,cy), tpH=Math.abs(cy-y);
+    const slTop=Math.min(y,v), slH=Math.abs(v-y);
+    out+='<rect x="'+x1+'" y="'+tpTop+'" width="'+bw+'" height="'+tpH+'" fill="var(--up)" fill-opacity=".16"/>';
+    out+='<rect x="'+x1+'" y="'+slTop+'" width="'+bw+'" height="'+slH+'" fill="var(--dn)" fill-opacity=".16"/>';
+    if(active){
+      const allTop=Math.min(tpTop,slTop), allBot=Math.max(tpTop+tpH,slTop+slH);
+      out+='<rect x="'+x1+'" y="'+allTop+'" width="'+bw+'" height="'+(allBot-allTop)+'" fill="transparent" data-text="1" data-shape="'+i+'"/>';
+    }
+    out+=line(x1,cy,x2,cy,'var(--up)','4 3',1.3);
+    out+=line(x1,v,x2,v,'var(--dn)','4 3',1.3);
+    segment(x1,y,x2,y,color);
+    const lx=Math.max(4,Math.min(w-170,x1+6)), ph=chart.panes()[0].getHeight();
+    out+=label(lx,isLong?Math.max(14,cy-5):Math.min(ph-4,cy+13),'止盈 '+signed(tpPct)+'% · '+price(tp),'var(--up)');
+    out+=label(lx,isLong?Math.min(ph-4,v+13):Math.max(14,v-5),'止损 '+signed(slPct)+'% · '+price(sl),'var(--dn)');
+    out+=label(lx,y-5,(isLong?'多 ':'空 ')+rr+'R · '+price(entry),color);
   }else{
     const measure=s.kind==='measure';
     const change=s.b.price-s.a.price,c=measure?'var(--'+dir(change)+')':color;
@@ -378,6 +495,7 @@ function paintInk(){
   if(ink.width.baseVal.value!==w)ink.setAttribute('width',w);
   if(ink.height.baseVal.value!==h)ink.setAttribute('height',h);
   let out=extremeMarkers(w,h);
+  if(replay&&typeof replayMarkers==='function')out+=replayMarkers(w,h);
   if(!hiddenInk&&!picking)shapes.forEach((s,i)=>{out+=graphic(s,i,w)});
   if(cursor&&(picking||tool!=='pointer')){
     const pos=coord(cursor);
@@ -479,7 +597,7 @@ function updatePanels(){
     $('alertBtn').hidden=!!replay||!['level','trend','ray'].includes(s.kind);
     $('alertBtn').classList.toggle('on',!!s.alert);
     $('alertBtn').textContent=s.alert?'已设预警':'预警';
-    for(const key of ['editName','color','hex','extendRight','thick','dash','share','deleteShape'])$(key).disabled=locked;
+    for(const key of ['editName','color','hex','extendRight','thick','dash','share','dupShape','deleteShape'])$(key).disabled=locked;
     $('alertBtn').disabled=lockAllInk;
     $('editName').disabled=draft||locked;
     $('lock').textContent=s.locked?'解锁':'锁定';
@@ -488,6 +606,7 @@ function updatePanels(){
   if(!$('drawer').hidden)renderLayers();
 }
 $('editName').onclick=()=>rename(selected);
+$('dupShape').onclick=duplicateSelected;
 $('lock').onclick=()=>changeShape(selected,'locked',!shapes[selected].locked);
 $('alertBtn').onclick=()=>{
   const s=shapes[selected];

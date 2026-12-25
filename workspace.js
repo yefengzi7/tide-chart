@@ -1,13 +1,13 @@
 'use strict';
 const localKey=demo?'tide.demo.v2':'tide.workspace.v2', api='/api/workspace';
-const shapeKinds=['trend','level','fib','box','measure','ray','channel','text'];
+const shapeKinds=['trend','level','fib','box','measure','long','short','ray','channel','text'];
 const newWorkspace=()=>({version:2,items:Object.fromEntries(coins.map(c=>[c,[]])),views:{},prefs:{}});
 let book=newWorkspace(),rev=0,online=false,ready=false,sending=false,dirty=false,conflict=false;
 let magnetic=false,viewTimer,restoreToken=0,loadingOlder=false,historyEnd=false;
 const uid=()=>crypto.randomUUID();
 function validShape(s){
   const points=[s.a,s.b];
-  if(s.kind==='channel')points.push(s.c);
+  if(['channel','long','short'].includes(s.kind))points.push(s.c);
   if(!shapeKinds.includes(s.kind)||!periods.includes(s.period)||
      !points.every(q=>q&&Number.isSafeInteger(q.time)&&q.time>0&&q.time<1e11&&Number.isFinite(q.price))||
      (s.color&&!/^#[0-9a-f]{6}$/i.test(s.color))||

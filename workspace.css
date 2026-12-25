@@ -39,6 +39,28 @@
 #scaleControls button{padding:2px 5px;font-size:11px;line-height:15px;color:var(--dim);border-radius:3px;min-width:22px;justify-content:center}
 #scaleControls button:hover{color:var(--ink);background:var(--hover)}
 #scaleControls button.selected{color:var(--accent);background:var(--active)}
+#shotMenu{left:auto;right:0;min-width:176px}
+.simTrade{display:flex;align-items:center;gap:4px}
+#simLong{background:#19c3a222;color:var(--up);padding:5px 9px;font-weight:550}
+#simLong:hover:not(:disabled){background:#19c3a238}
+#simShort{background:#f25d7722;color:var(--dn);padding:5px 9px;font-weight:550}
+#simShort:hover:not(:disabled){background:#f25d7738}
+#simClose{background:var(--active);color:var(--accent);padding:5px 9px;font-weight:550}
+#simStatsBtn{border:1px solid var(--rule);padding:4px 9px;font-size:12px;color:var(--ink)}
+#replayStats{background:var(--bar);color:var(--ink);padding:20px;border-radius:10px;border:1px solid var(--rule);width:min(480px,92vw);box-shadow:0 12px 42px #0005}
+#replayStats::backdrop{background:#080b1260}
+#replayStats b{display:block;font-size:15px;margin-bottom:14px}
+#statsGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.statCard{background:var(--bg);border:1px solid var(--rule);border-radius:7px;padding:9px 10px}
+.statCard small{display:block;font-size:11px;color:var(--dim);margin-bottom:4px}
+.statCard strong{font-size:15px;font-weight:600}
+#statsTrades{max-height:210px;overflow-y:auto;border:1px solid var(--rule);border-radius:7px;margin-bottom:14px;font-size:12px}
+.statRow{display:grid;grid-template-columns:46px 1fr 1fr 68px 46px;gap:6px;padding:7px 10px;border-top:1px solid var(--rule);align-items:center;text-align:right}
+.statRow:first-child{border-top:0;color:var(--dim);background:var(--bg);position:sticky;top:0}
+.statRow span:first-child{text-align:left;font-weight:600}
+#statsTrades p{margin:0;padding:16px;text-align:center;color:var(--sub)}
+#replayStats form>div:last-child{display:flex;justify-content:flex-end}
+#closeStats{background:var(--active);color:var(--accent);padding:6px 16px}
 #editName{max-width:104px;overflow:hidden;color:var(--accent)}
 #palette{display:flex;align-items:center;gap:6px;padding:3px 5px}
 #palette button{width:18px;height:18px;padding:0;border-radius:50%;background:var(--swatch);border:1px solid #80808055}
@@ -48,7 +70,7 @@
 #hex{box-sizing:border-box;width:73px;font:12px monospace;padding:5px;border-radius:4px;border:1px solid var(--rule);background:var(--bg);color:var(--ink)}
 #brush{justify-content:center}
 #brush.drafting #editName{opacity:1;color:var(--ink)}
-#brush.drafting #lock,#brush.drafting #shareLabel,#brush.drafting #thick,#brush.drafting #dash,#brush.drafting #alertBtn,#brush.drafting #deleteShape{display:none}
+#brush.drafting #lock,#brush.drafting #shareLabel,#brush.drafting #thick,#brush.drafting #dash,#brush.drafting #alertBtn,#brush.drafting #dupShape,#brush.drafting #deleteShape{display:none}
 #stage:has(#brush:not([hidden])) #hint{bottom:auto;top:65px}
 @media(max-width:740px){#brush{gap:3px}#brush label{padding:5px 4px}#palette{gap:5px}}
 #brush input{margin:0}

@@ -230,6 +230,9 @@ window.addEventListener('resize',periodLabel);
 menus($('more'),$('allPeriods'));
 $('older').onclick=()=>{restoreToken++;fetchOlder(true)};
 menus($('storage'),$('backup'));
+menus($('shot'),$('shotMenu'));
+$('shotCopy').onclick=()=>captureChart('copy');
+$('shotSave').onclick=()=>captureChart('save');
 menus($('pair'),$('pairs'));menus($('indicators'),$('settings'));
 $('home').onclick=home;
 $('type').onclick=()=>{

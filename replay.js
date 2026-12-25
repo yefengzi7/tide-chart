@@ -113,7 +113,7 @@ function beginReplay(time){
   if(!start||start===bars.length)return hint('请选择较早的已收盘 K 线');
   generation++;closeFeed();synced=false;
   const origin=barEnd(bars[start-1],period);
-  replay={bars,index:start,start,origin,cutoff:origin,end:Date.now(),notes:{},cache:{[period]:bars}};
+  replay={bars,index:start,start,origin,cutoff:origin,end:Date.now(),notes:{},cache:{[period]:bars},sim:{pos:null,trades:[]}};
   chooseStart(false);loadDrawings();
   document.body.classList.add('replaying');
   $('player').hidden=false;
@@ -143,6 +143,8 @@ function seekTo(index,reset=false,cutoff=null){
   $('last').textContent=price(r.close);
   $('delta').textContent=signed(diff,precision[coin])+' ('+signed(diff/r.open*100)+'%)';
   $('last').className=$('delta').className=dir(diff);
+  document.title='[回放] '+price(r.close)+' '+coin+'/USDT · Tide';
+  updateSimUI();
   $('seek').value=replay.index;
   $('count').textContent=replay.index+' / '+bars.length;
   $('replayTime').textContent='回放至 '+replayStamp(replay.cutoff);
@@ -154,8 +156,120 @@ function seekTo(index,reset=false,cutoff=null){
   if(!$('drawer').hidden)renderLayers();
   const last=replay.index===bars.length;
   $('extend').hidden=demo||!last||!hasNextPeriod(bars.at(-1),period,replay.end);
-  if(last)pause();
+  if(last){
+    pause();
+    if(replay.sim.trades.length||replay.sim.pos)hint('已到回放末尾，点击「统计」查看复盘结果',4000);
+  }
   $('status').textContent=last?($('extend').hidden?'已到最后一根':'待加载后续行情'):timer?'回放中':'回放暂停';
+}
+function simPnl(pos,exitPx){
+  return (pos.side==='long'?(exitPx-pos.entry)/pos.entry:(pos.entry-exitPx)/pos.entry)*100;
+}
+function updateSimUI(){
+  if(!replay)return;
+  const {pos,trades}=replay.sim, r=rows.at(-1);
+  $('simClose').hidden=!pos;
+  if(pos&&r){
+    const pnl=simPnl(pos,r.close);
+    $('simClose').textContent='平'+(pos.side==='long'?'多':'空')+' '+signed(pnl)+'%';
+    $('simClose').className=dir(pnl);
+  }
+  let eq=1;
+  for(const t of trades)eq*=1+t.pnl/100;
+  const totalPct=(eq-1)*100;
+  $('simStatsBtn').textContent=trades.length?'统计 '+trades.length+'笔 '+signed(totalPct)+'%':'统计';
+}
+function simOpen(side){
+  if(!replay||!rows.length)return;
+  const r=rows.at(-1), sim=replay.sim;
+  if(sim.pos){
+    if(sim.pos.side===side)return hint('当前已持有'+(side==='long'?'多单':'空单'));
+    simClose();
+  }
+  sim.pos={side,entry:r.close,time:r.time,barIdx:replay.index};
+  updateSimUI();
+  hint('模拟开'+(side==='long'?'多':'空')+' @ '+price(r.close));
+}
+function simClose(){
+  if(!replay||!replay.sim.pos||!rows.length)return;
+  const r=rows.at(-1), pos=replay.sim.pos;
+  const pnl=simPnl(pos,r.close);
+  replay.sim.trades.push({
+    side:pos.side,entry:pos.entry,exit:r.close,
+    entryTime:pos.time,exitTime:r.time,
+    pnl,bars:Math.max(1,replay.index-pos.barIdx)
+  });
+  replay.sim.pos=null;
+  updateSimUI();
+  hint('模拟平仓 @ '+price(r.close)+'（'+signed(pnl)+'%）');
+}
+function showReplayStats(){
+  if(!replay)return;
+  const trades=replay.sim.trades;
+  let eq=1, peak=1, maxDD=0, wins=0, winSum=0, lossSum=0;
+  for(const t of trades){
+    eq*=1+t.pnl/100;
+    if(eq>peak)peak=eq;
+    const dd=(peak-eq)/peak*100;
+    if(dd>maxDD)maxDD=dd;
+    if(t.pnl>0){wins++;winSum+=t.pnl}else if(t.pnl<0)lossSum+=Math.abs(t.pnl);
+  }
+  const n=trades.length, winRate=n?wins/n*100:0;
+  const avgWin=wins?winSum/wins:0, losses=n-wins, avgLoss=losses?lossSum/losses:0;
+  const rr=avgLoss>0?(avgWin/avgLoss).toFixed(2):(wins?'∞':'—');
+  const totalPct=(eq-1)*100;
+  const avgPnl=n?trades.reduce((s,t)=>s+t.pnl,0)/n:0;
+  const cards=[
+    ['总交易笔数',n+' 笔',''],
+    ['胜率',n?fmt(winRate)+'%':'—',winRate>=50?'up':n?'dn':''],
+    ['累计收益',n?signed(totalPct)+'%':'—',n?dir(totalPct):''],
+    ['平均盈亏比',rr,''],
+    ['最大回撤',n?'-'+fmt(maxDD)+'%':'—',maxDD>0?'dn':''],
+    ['场均盈亏',n?signed(avgPnl)+'%':'—',n?dir(avgPnl):'']
+  ];
+  $('statsGrid').innerHTML=cards.map(([k,v,c])=>'<div class="statCard"><small>'+k+'</small><strong class="'+c+'">'+v+'</strong></div>').join('');
+  if(!n){
+    $('statsTrades').innerHTML='<p>本次回放尚未完成任何模拟交易。<br>点击底部「做多 / 做空」开仓，推进 K 线后再点击「平仓」即可记录。</p>';
+  }else{
+    $('statsTrades').innerHTML='<div class="statRow"><span>方向</span><span>开仓价</span><span>平仓价</span><span>收益率</span><span>持仓</span></div>'+
+      trades.slice().reverse().map(t=>'<div class="statRow"><span class="'+(t.side==='long'?'up':'dn')+'">'+(t.side==='long'?'做多':'做空')+'</span><span>'+price(t.entry)+'</span><span>'+price(t.exit)+'</span><span class="'+dir(t.pnl)+'">'+signed(t.pnl)+'%</span><span>'+t.bars+' 根</span></div>').join('');
+  }
+  $('replayStats').showModal();
+}
+function replayMarkers(w,h){
+  if(!replay||!replay.sim||!rows.length)return '';
+  let out='';
+  const {pos,trades}=replay.sim;
+  if(pos){
+    const y=plots.candle.priceToCoordinate(pos.entry);
+    if(y!==null&&y>=0&&y<=h){
+      const col=pos.side==='long'?'var(--up)':'var(--dn)';
+      const pnl=simPnl(pos,rows.at(-1).close);
+      out+=line(0,y,w,y,col,'5 3',1.35);
+      out+=label(Math.max(8,w-190),Math.max(14,y-5),(pos.side==='long'?'模拟多单 ':'模拟空单 ')+price(pos.entry)+' ('+signed(pnl)+'%)',col);
+    }
+    const p=coord({time:pos.time,price:pos.entry});
+    if(p){
+      const [px,py]=p, col=pos.side==='long'?'var(--up)':'var(--dn)';
+      out+=pos.side==='long'
+        ?'<path d="M'+px+' '+(py+2)+' L'+(px-5)+' '+(py+11)+' L'+(px+5)+' '+(py+11)+' Z" fill="'+col+'"/>'
+        :'<path d="M'+px+' '+(py-2)+' L'+(px-5)+' '+(py-11)+' L'+(px+5)+' '+(py-11)+' Z" fill="'+col+'"/>';
+    }
+  }
+  for(const t of trades){
+    const p1=coord({time:t.entryTime,price:t.entry}), p2=coord({time:t.exitTime,price:t.exit});
+    if(p1){
+      const [px,py]=p1, col=t.side==='long'?'var(--up)':'var(--dn)';
+      out+=t.side==='long'
+        ?'<path d="M'+px+' '+(py+2)+' L'+(px-4)+' '+(py+9)+' L'+(px+4)+' '+(py+9)+' Z" fill="'+col+'" opacity=".8"/>'
+        :'<path d="M'+px+' '+(py-2)+' L'+(px-4)+' '+(py-9)+' L'+(px+4)+' '+(py-9)+' Z" fill="'+col+'" opacity=".8"/>';
+    }
+    if(p2){
+      const [px,py]=p2, col=t.pnl>=0?'var(--up)':'var(--dn)';
+      out+='<circle cx="'+px+'" cy="'+py+'" r="3.5" fill="var(--bg)" stroke="'+col+'" stroke-width="1.8"/>';
+    }
+  }
+  return out;
 }
 function pause(){
   clearInterval(timer);timer=null;
@@ -198,6 +312,10 @@ $('back').onclick=()=>{pause();seekTo(replay.index-1)};
 $('next').onclick=()=>{pause();seekTo(replay.index+1)};
 $('seek').oninput=e=>{pause();seekTo(e.target.value)};
 $('extend').onclick=extendReplay;
+$('simLong').onclick=()=>simOpen('long');
+$('simShort').onclick=()=>simOpen('short');
+$('simClose').onclick=simClose;
+$('simStatsBtn').onclick=showReplayStats;
 $('speed').onchange=()=>{speedLabel();if(timer){pause();play()}};
 document.addEventListener('keydown',e=>{
   if(e.defaultPrevented||$('editor').open)return;
