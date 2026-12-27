@@ -2,7 +2,8 @@
 const $ = id => document.getElementById(id);
 const LC = LightweightCharts;
 const precision = {BTC:2, ETH:2, SOL:2, BNB:2, XRP:4, DOGE:5, HYPE:3};
-const coins = Object.keys(precision);
+const defaultCoins = Object.keys(precision);
+let coins = [...defaultCoins];
 const intervals = {
   '1s':['1秒',1], '1m':['1分',60], '5m':['5分',300], '15m':['15分',900],
   '30m':['30分',1800], '1H':['1小时',3600], '2H':['2小时',7200],
@@ -20,10 +21,18 @@ const icons = {
   DOGE: '<circle cx="12" cy="12" r="12" fill="#c6a449"/><text x="12" y="18" text-anchor="middle" font-size="17" font-weight="bold" fill="white">Ð</text>',
   HYPE: '<circle cx="12" cy="12" r="12" fill="#092d2b"/><path fill="#97fce4" d="M3 12C3 7 5 4 7.5 4c3 0 3.1 5.8 6 5.8 2.2 0 2.7-3.4 4.6-3.4 2 0 2.9 2.9 2.9 5.6s-.9 5.6-2.9 5.6c-1.9 0-2.4-3.4-4.6-3.4-2.9 0-3 5.8-6 5.8C5 20 3 17 3 12Z"/>'
 };
-const icon = c => '<svg class="coin" viewBox="0 0 24 24">'+icons[c]+'</svg>';
+const badgeColors = ['#3b82f6','#10b981','#f59e0b','#ef4444','#8b5cf6','#06b6d4','#ec4899','#6366f1'];
+function coinBadge(c){
+  let h=0;
+  for(const ch of c)h=(h*31+ch.charCodeAt(0))>>>0;
+  const col=badgeColors[h%badgeColors.length];
+  const txt=c.length<=2?c:c.slice(0,2);
+  return '<circle cx="12" cy="12" r="12" fill="'+col+'"/><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Arial,sans-serif" fill="white">'+txt+'</text>';
+}
+const icon = c => '<svg class="coin" viewBox="0 0 24 24">'+(icons[c]||coinBadge(c))+'</svg>';
 const css = key => getComputedStyle(document.documentElement).getPropertyValue('--'+key).trim();
 const fmt = (n,d=2) => Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
-const price = (n,c=coin) => fmt(n,precision[c]);
+const price = (n,c=coin) => fmt(n,precision[c]??4);
 const signed = (n,d=2) => (n>0?'+':'')+fmt(n,d);
 const dir = n => n>=0?'up':'dn';
 const bj = ms => new Date(+ms+28800000).toISOString();
@@ -39,36 +48,66 @@ function tick(s,type){
 const compact = n => n>1e8?fmt(n/1e8)+' 亿':n>1e4?fmt(n/1e4)+' 万':fmt(n);
 let coin='BTC', period='4H', lineMode=false, rows=[], hover, chartTime=0;
 const tickers={}, trades={}, history={}, plots={}, times={};
-for (const c of coins) {
-  const market=demo?sampleMarket(c,coins.indexOf(c),intervals):null;
-  tickers[c]=market?.ticker[0]||{ts:0};
-  trades[c]=market?.trades||[];
-  history[c]=market||Object.fromEntries(periods.map(p=>[p,[]]));
-  $('watch').insertAdjacentHTML('beforeend','<button id="row'+c+'" class="watch"><span>'+icon(c)+c+'</span><span></span><span></span><span></span></button>');
-  $('pairs').insertAdjacentHTML('beforeend','<button id="opt'+c+'">'+icon(c)+c+'/USDT</button>');
-  $('opt'+c).onclick=$('row'+c).onclick=()=>select(c,period);
+function ensureCoinData(c,prec){
+  if(Number.isInteger(prec)&&prec>=0&&prec<=8)precision[c]=prec;
+  else if(precision[c]==null)precision[c]=4;
+  if(!tickers[c]||!history[c]){
+    const market=demo?sampleMarket(c,Math.max(0,coins.indexOf(c)),intervals):null;
+    if(!tickers[c])tickers[c]=market?.ticker[0]||{ts:0};
+    if(!trades[c])trades[c]=market?.trades||[];
+    if(!history[c])history[c]=market||Object.fromEntries(periods.map(p=>[p,[]]));
+  }
+  for(const p of periods)if(!Array.isArray(history[c][p]))history[c][p]=[];
+  if(typeof book!=='undefined'&&book?.items&&!Array.isArray(book.items[c]))book.items[c]=[];
 }
+function renderCoinLists(){
+  $('watch').replaceChildren();
+  $('pairs').replaceChildren();
+  for(const c of coins){
+    ensureCoinData(c);
+    $('watch').insertAdjacentHTML('beforeend','<button id="row'+c+'" class="watch"><span>'+icon(c)+c+'</span><span></span><span></span><span></span><span class="rmCoin" data-rm="'+c+'" title="移出自选">×</span></button>');
+    $('pairs').insertAdjacentHTML('beforeend','<button id="opt'+c+'">'+icon(c)+c+'/USDT</button>');
+    $('opt'+c).onclick=()=>select(c,period);
+    $('row'+c).onclick=e=>{
+      if(e.target.dataset.rm){e.stopPropagation();if(typeof removeCoin==='function')removeCoin(c);return}
+      select(c,period);
+    };
+    spark(c);
+    quote(c);
+  }
+  const addBtn=document.createElement('button');
+  addBtn.className='addPairBtn';
+  addBtn.textContent='+ 搜索添加 OKX 币种…';
+  addBtn.onclick=()=>{if(typeof openCoinSearch==='function')openCoinSearch()};
+  $('pairs').append(addBtn);
+}
+for(const c of coins)ensureCoinData(c);
+renderCoinLists();
 function spark(c){
-  const vals=history[c]['15m'].slice(0,97).reverse().map(r=>+r[4]);
+  const row=$('row'+c), raw=history[c]?.['15m'];
+  if(!row||!raw?.length)return;
+  const vals=raw.slice(0,97).reverse().map(r=>+r[4]);
   const min=Math.min(...vals), range=Math.max(...vals)-min || 1;
   const points=vals.map((v,i)=>[i,+(24-(v-min)*21/range).toFixed(1)].join(',')).join(' ');
-  $('row'+c).children[1].innerHTML='<svg class="spark" viewBox="0 0 96 28" preserveAspectRatio="none"><polyline points="'+points+'" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/></svg>';
+  row.children[1].innerHTML='<svg class="spark" viewBox="0 0 96 28" preserveAspectRatio="none"><polyline points="'+points+'" stroke="currentColor" stroke-width="1.2" vector-effect="non-scaling-stroke" fill="none"/></svg>';
 }
 function quote(c){
-  const t=tickers[c], diff=t.last-t.open24h, pct=diff/t.open24h*100;
-  const row=$('row'+c);
-  row.classList.toggle('selected',c===coin);
-  if(!t.last){
-    row.children[2].textContent=row.children[3].textContent='—';
+  const t=tickers[c], row=$('row'+c);
+  if(row)row.classList.toggle('selected',c===coin);
+  if(!t?.last){
+    if(row){row.children[2].textContent=row.children[3].textContent='—'}
     if(c===coin&&!replay)for(const id of ['last','delta','high','low','volume','turnover'])$(id).textContent='—';
     return;
   }
-  row.children[2].textContent=price(t.last,c);
-  row.children[3].textContent=signed(pct)+'%';
-  row.children[1].className=row.children[3].className=dir(diff);
+  const diff=t.last-t.open24h, pct=t.open24h?diff/t.open24h*100:0;
+  if(row){
+    row.children[2].textContent=price(t.last,c);
+    row.children[3].textContent=signed(pct)+'%';
+    row.children[1].className=row.children[3].className=dir(diff);
+  }
   if (c!==coin||replay) return;
   $('last').textContent=price(t.last);
-  $('delta').textContent=signed(diff,precision[c])+'  ('+signed(pct)+'%)';
+  $('delta').textContent=signed(diff,precision[c]??4)+'  ('+signed(pct)+'%)';
   $('last').className=$('delta').className=dir(diff);
   $('high').textContent=price(t.high24h);
   $('low').textContent=price(t.low24h);

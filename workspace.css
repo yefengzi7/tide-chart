@@ -83,6 +83,30 @@
   .workspace:has(#stage2:not([hidden])){flex-wrap:wrap}
   #stage2{flex-basis:100%;height:45%;border-left:0;border-top:1px solid var(--rule)}
 }
+#addCoinBtn{margin-left:8px;padding:1px 7px;font-size:16px;line-height:20px;border:1px solid var(--rule);color:var(--accent);border-radius:5px}
+#addCoinBtn:hover{background:var(--active)}
+#watch .watch{position:relative}
+#watch .rmCoin{position:absolute;right:4px;top:50%;transform:translateY(-50%);opacity:0;padding:1px 5px;font-size:13px;line-height:16px;background:var(--bar);color:var(--dim);border-radius:4px;transition:opacity .12s}
+#watch .watch:hover .rmCoin{opacity:1}
+#watch .rmCoin:hover{color:var(--dn);background:var(--hover)}
+#pairs .addPairBtn{border-top:1px solid var(--rule);border-radius:0;margin-top:4px;padding-top:9px;color:var(--accent);justify-content:center;font-size:13px}
+#coinDialog{background:var(--bar);color:var(--ink);padding:18px;border-radius:10px;border:1px solid var(--rule);width:min(420px,92vw);box-shadow:0 12px 42px #0005}
+#coinDialog::backdrop{background:#080b1260}
+.coinDialogHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.coinDialogHead b{font-size:15px}
+.coinDialogHead button{font-size:19px;padding:1px 6px}
+#coinSearch{width:100%;padding:8px 10px;background:var(--bg);border:1px solid var(--rule);border-radius:6px;color:var(--ink);font:inherit;outline:none}
+#coinSearch:focus{border-color:var(--accent)}
+#coinSearchMeta{font-size:11px;color:var(--dim);margin:8px 2px 6px}
+#coinResults{max-height:320px;overflow-y:auto;border:1px solid var(--rule);border-radius:7px;background:var(--bg)}
+.coinItem{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--rule);cursor:pointer}
+.coinItem:first-child{border-top:0}
+.coinItem:hover{background:var(--hover)}
+.coinItem b{font-size:13px;color:var(--ink)}
+.coinItem small{font-size:11px;color:var(--dim);margin-left:auto}
+.coinItem button{padding:3px 9px;font-size:12px;border-radius:4px;background:var(--active);color:var(--accent)}
+.coinItem button.added{background:var(--hover);color:var(--sub)}
+#coinResults p{margin:0;padding:18px;text-align:center;color:var(--sub);font-size:12px}
 #editName{max-width:104px;overflow:hidden;color:var(--accent)}
 #palette{display:flex;align-items:center;gap:6px;padding:3px 5px}
 #palette button{width:18px;height:18px;padding:0;border-radius:50%;background:var(--swatch);border:1px solid #80808055}

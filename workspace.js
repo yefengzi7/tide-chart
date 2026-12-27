@@ -19,10 +19,9 @@ function validShape(s){
 }
 function validate(data){
   if(data?.version!==2||![data.items,data.views,data.prefs].every(x=>x&&typeof x==='object'&&!Array.isArray(x)))throw Error('备份格式不正确');
-  // Workspaces saved before HYPE was added have only the original six symbols.
-  if(!Object.hasOwn(data.items,'HYPE'))data.items.HYPE=[];
-  for(const c of coins){
-    if(!Array.isArray(data.items[c]))throw Error('缺少币种');
+  for(const c of defaultCoins)if(!Object.hasOwn(data.items,c))data.items[c]=[];
+  for(const c of Object.keys(data.items)){
+    if(!/^[A-Z0-9]{1,16}$/.test(c)||!Array.isArray(data.items[c]))throw Error('币种格式不正确');
     data.items[c].forEach(validShape);
     for(const p of periods){
       const v=data.views[c+p];
@@ -100,6 +99,8 @@ function preferences(){
   book.prefs={...book.prefs,light:document.documentElement.classList.contains('light'),lineMode,magnetic,
     fast:$('fast').checked,slow:$('slow').checked,vol:$('vol').checked,
     volScaleMode,priceScaleMode,
+    watchlist:[...coins],
+    precisions:Object.fromEntries(coins.map(c=>[c,precision[c]??4])),
     splitMode:typeof splitMode==='boolean'?splitMode:false,
     period2:typeof period2==='string'?period2:'15m'};
   if(!replay)Object.assign(book.prefs,{coin,period});
@@ -107,6 +108,12 @@ function preferences(){
 }
 function applySettings(){
   const p=book.prefs;
+  if(!demo&&Array.isArray(p.watchlist)){
+    const list=[...new Set(p.watchlist.filter(c=>typeof c==='string'&&/^[A-Z0-9]{1,16}$/.test(c)))];
+    if(list.length)coins=list;
+  }
+  for(const c of coins)ensureCoinData(c,p.precisions?.[c]);
+  renderCoinLists();
   document.documentElement.classList.toggle('light',!!p.light);
   $('theme').querySelector('use').setAttribute('href',p.light?'#moon':'#sun');
   theme();
@@ -130,7 +137,8 @@ function applySettings(){
   }
   magnetic=!!p.magnetic;
   $('tool-magnet').classList.toggle('selected',magnetic);
-  select(coins.includes(p.coin)?p.coin:'BTC',periods.includes(p.period)?p.period:'4H');
+  select(coins.includes(p.coin)?p.coin:coins[0],periods.includes(p.period)?p.period:'4H');
+  if(typeof connectPublicFeed==='function')connectPublicFeed();
   if(typeof setSplitMode==='function'){
     if(periods.includes(p.period2))period2=p.period2;
     setSplitMode(!!p.splitMode);
@@ -247,7 +255,8 @@ function backup(){
   a.href=url;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
 }
 function mergeBackup(incoming){
-  for(const c of coins){
+  for(const c of Object.keys(incoming.items)){
+    ensureCoinData(c,incoming.prefs?.precisions?.[c]);
     for(const s of incoming.items[c]){
       const prior=book.items[c].find(a=>a.id===s.id);
       if(!prior)book.items[c].push(s);

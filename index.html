@@ -174,7 +174,7 @@
     <div id="layerList"></div>
   </div>
   <aside>
-    <h2>自选行情<span>USDT</span></h2>
+    <h2>自选行情<span class="spacer"></span><span>USDT</span><button id="addCoinBtn" title="搜索并添加 OKX 现货币种">+</button></h2>
     <div class="columns watch"><span>币种</span><span>24h 走势</span><span>最新价</span><span>24h 涨跌</span></div>
     <div id="watch"></div>
     <h2 class="tradesTitle">最新成交<span id="tapePair"></span></h2>
@@ -207,6 +207,14 @@
     <div id="statsGrid"></div>
     <div id="statsTrades"></div>
     <div><button value="close" id="closeStats">关闭</button></div>
+  </form>
+</dialog>
+<dialog id="coinDialog">
+  <form method="dialog">
+    <div class="coinDialogHead"><b>添加 OKX 现货自选</b><button value="close" type="submit" aria-label="关闭">×</button></div>
+    <input id="coinSearch" type="search" placeholder="搜索币种代码，如 SUI、PEPE、LINK、ARB…" autocomplete="off" spellcheck="false">
+    <div id="coinSearchMeta"></div>
+    <div id="coinResults"></div>
   </form>
 </dialog>
 <script src="vendor/lightweight-charts.standalone.production.js"></script>

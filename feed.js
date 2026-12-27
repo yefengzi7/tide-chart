@@ -189,7 +189,8 @@ function select(c,p){
   for(const s of coins)quote(s);
   tape();
   for(const series of [plots.candle,plots.line,plots.fast,plots.slow]){
-    series.applyOptions({priceFormat:{type:'price',precision:precision[c],minMove:10**-precision[c]}});
+    const d=precision[c]??4;
+    series.applyOptions({priceFormat:{type:'price',precision:d,minMove:10**-d}});
   }
   draw(true);
   if(typeof onSplitSync==='function')onSplitSync('select');
@@ -259,16 +260,120 @@ document.addEventListener('keydown',e=>{
 });
 for(const key of ['fast','slow','vol'])$(key).addEventListener('change',preferences);
 for(const key of ['theme','type'])$(key).addEventListener('click',preferences);
+let closePublicFeed=()=>{}, okxCatalog=null, catalogLoading=false;
+function connectPublicFeed(){
+  closePublicFeed();
+  const channels=coins.flatMap(c=>['tickers','trades'].map(channel=>({channel,instId:c+'-USDT'})));
+  closePublicFeed=socket('public',channels,({instId,channel},data)=>{
+    const c=instId.split('-')[0];
+    if(!tickers[c])return;
+    if(channel==='tickers')setTicker(c,data[0]);
+    else updateTrades(c,data);
+  });
+}
+function tickPrecision(tickSz){
+  const s=String(tickSz||'0.01');
+  if(s.includes('e-'))return Math.min(8,Number(s.split('e-')[1])||4);
+  const dot=s.indexOf('.');
+  return dot<0?0:Math.min(8,s.slice(dot+1).replace(/0+$/,'').length);
+}
+async function loadOkxCatalog(){
+  if(demo){
+    $('coinSearchMeta').textContent='离线演示模式仅含内置 7 个币种，切换实时模式可搜索全部 OKX 现货';
+    okxCatalog=defaultCoins.map(sym=>({sym,prec:precision[sym]??2}));
+    return okxCatalog;
+  }
+  if(okxCatalog||catalogLoading)return okxCatalog;
+  catalogLoading=true;
+  $('coinSearchMeta').textContent='正在获取 OKX 全现货交易对…';
+  try{
+    const resp=await fetch('https://www.okx.com/api/v5/public/instruments?instType=SPOT',{signal:AbortSignal.timeout(8000)});
+    const json=await resp.json();
+    if(json.code!=='0'||!Array.isArray(json.data))throw Error();
+    okxCatalog=json.data
+      .filter(x=>x.quoteCcy==='USDT'&&x.state==='live'&&/^[A-Z0-9]{1,16}$/.test(x.baseCcy))
+      .map(x=>({sym:x.baseCcy,prec:tickPrecision(x.tickSz)}))
+      .sort((a,b)=>a.sym.localeCompare(b.sym));
+  }catch{
+    $('coinSearchMeta').textContent='无法连接 OKX 获取币种列表，请检查网络后重试';
+  }finally{catalogLoading=false}
+  return okxCatalog;
+}
+function renderCoinResults(){
+  const q=$('coinSearch').value.trim().toUpperCase();
+  const box=$('coinResults');
+  if(!okxCatalog){
+    if(!catalogLoading)box.innerHTML='<p>暂无可搜索的币种列表</p>';
+    return;
+  }
+  const scored=[];
+  for(const item of okxCatalog){
+    const idx=q?item.sym.indexOf(q):0;
+    if(q&&idx<0)continue;
+    const rank=q?(item.sym===q?0:idx===0?1:2):(coins.includes(item.sym)?0:1);
+    scored.push({item,rank});
+  }
+  scored.sort((a,b)=>a.rank-b.rank||a.item.sym.localeCompare(b.item.sym));
+  if(!demo)$('coinSearchMeta').textContent='共 '+okxCatalog.length+' 个 OKX USDT 现货 · 匹配 '+scored.length+' 个（按需拉取，不占硬盘）';
+  if(!scored.length){box.innerHTML='<p>未找到匹配的 USDT 现货币种</p>';return}
+  box.replaceChildren();
+  for(const {item} of scored.slice(0,80)){
+    const added=coins.includes(item.sym);
+    const row=document.createElement('div');
+    row.className='coinItem';
+    row.innerHTML=icon(item.sym)+'<b>'+item.sym+'/USDT</b><small>精度 '+item.prec+' 位</small>';
+    const btn=document.createElement('button');
+    btn.type='button';
+    btn.className=added?'added':'';
+    btn.textContent=added?'查看':'+ 添加';
+    btn.onclick=e=>{e.stopPropagation();$('coinDialog').close();addCoin(item.sym,item.prec)};
+    row.onclick=()=>{$('coinDialog').close();addCoin(item.sym,item.prec)};
+    row.append(btn);
+    box.append(row);
+  }
+}
+function openCoinSearch(){
+  if(replay)return hint('请先退出回放再切换或添加币种');
+  $('coinSearch').value='';
+  $('coinDialog').showModal();
+  $('coinSearch').focus();
+  if(okxCatalog)renderCoinResults();
+  else loadOkxCatalog().then(renderCoinResults);
+}
+function addCoin(sym,prec){
+  ensureCoinData(sym,prec);
+  const isNew=!coins.includes(sym);
+  if(isNew){
+    coins.push(sym);
+    renderCoinLists();
+    connectPublicFeed();
+    request(sym,'ticker?x='+Date.now()).then(data=>setTicker(sym,data[0])).catch(()=>{});
+    request(sym,'candles?bar=15m&limit=300').then(data=>{
+      if(data.length){history[sym]['15m']=data;spark(sym)}
+    }).catch(()=>{});
+    preferences();
+    hint('已添加 '+sym+'/USDT 到自选');
+  }
+  select(sym,period);
+}
+function removeCoin(sym){
+  if(replay)return hint('请先退出回放再编辑自选');
+  if(coins.length<=1)return hint('至少保留一个自选币种');
+  coins=coins.filter(c=>c!==sym);
+  renderCoinLists();
+  connectPublicFeed();
+  if(coin===sym)select(coins[0],period);
+  preferences();
+  hint('已将 '+sym+'/USDT 移出自选（画线记录已保留）');
+}
+$('addCoinBtn').onclick=openCoinSearch;
+$('coinSearch').oninput=renderCoinResults;
+
 $('mode').textContent=demo?(localSite?'演示模式 · 返回实时':'离线演示'):'查看演示';
 if(localSite)$('mode').href=demo?'./':'?demo=1';
 if(demo)coins.forEach(spark);
 startWorkspace();
-const channels=coins.flatMap(c=>['tickers','trades'].map(channel=>({channel,instId:c+'-USDT'})));
-socket('public',channels,({instId,channel},data)=>{
-  const c=instId.split('-')[0];
-  if(channel==='tickers')setTicker(c,data[0]);
-  else updateTrades(c,data);
-});
+connectPublicFeed();
 function refreshSparks(){
   for(const c of coins){
     request(c,'candles?bar=15m&limit=300').then(data=>{
@@ -290,8 +395,8 @@ setInterval(()=>{
   const now=Date.now();
   if(ready&&now-chartTime>12000&&now-lastRefresh>10000)refresh();
   for(const c of coins){
-    if(now-tickers[c].ts>15000)request(c,'ticker?x='+now).then(data=>setTicker(c,data[0])).catch(()=>{});
+    if(now-(tickers[c]?.ts||0)>15000)request(c,'ticker?x='+now).then(data=>setTicker(c,data[0])).catch(()=>{});
   }
   const c=coin;
-  if(now-(trades[c][0]?.ts||0)>15000)request(c,'trades?limit=36').then(data=>updateTrades(c,data)).catch(()=>{});
+  if(now-(trades[c]?.[0]?.ts||0)>15000)request(c,'trades?limit=36').then(data=>updateTrades(c,data)).catch(()=>{});
 },6000);
