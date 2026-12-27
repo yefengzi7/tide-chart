@@ -61,6 +61,28 @@
 #statsTrades p{margin:0;padding:16px;text-align:center;color:var(--sub)}
 #replayStats form>div:last-child{display:flex;justify-content:flex-end}
 #closeStats{background:var(--active);color:var(--accent);padding:6px 16px}
+#splitBtn.selected{background:var(--active);color:var(--accent)}
+#stage2{flex:1;min-width:0;display:flex;flex-direction:column;border-left:1px solid var(--rule);position:relative}
+#splitBar{height:32px;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:1px solid var(--rule);background:var(--bar);font-size:12px;flex:none}
+#periods2{display:flex;align-items:center;gap:2px}
+#periods2 button{padding:3px 7px;font-size:12px;border-radius:4px}
+#periods2 button.selected{background:var(--active);color:var(--accent)}
+#period2Select{background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:4px;padding:2px 5px;font:inherit;font-size:11px;cursor:pointer}
+.splitTag{font-size:11px;color:var(--accent);background:var(--active);padding:2px 6px;border-radius:4px;margin-left:4px;white-space:nowrap}
+#home2,#closeSplit{padding:3px 5px}
+#home2 svg{width:14px;height:14px}
+#closeSplit{font-size:16px;line-height:1}
+#stage2Body{position:relative;flex:1;min-height:0}
+#plot2{position:absolute;inset:0;z-index:0}
+#ink2{position:absolute;left:0;top:0;z-index:1;pointer-events:none;overflow:hidden}
+#legend2{position:absolute;pointer-events:none;left:12px;top:8px;color:var(--sub);font-size:11px;line-height:19px;z-index:2}
+#legend2 span{margin-right:10px;display:inline-block}
+.replaying #stage2,.replaying #splitBtn{display:none!important}
+@media(max-width:1240px){#splitBtn span{display:none}}
+@media(max-width:860px){
+  .workspace:has(#stage2:not([hidden])){flex-wrap:wrap}
+  #stage2{flex-basis:100%;height:45%;border-left:0;border-top:1px solid var(--rule)}
+}
 #editName{max-width:104px;overflow:hidden;color:var(--accent)}
 #palette{display:flex;align-items:center;gap:6px;padding:3px 5px}
 #palette button{width:18px;height:18px;padding:0;border-radius:50%;background:var(--swatch);border:1px solid #80808055}

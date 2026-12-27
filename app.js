@@ -118,7 +118,7 @@ plots.candle=chart.addSeries(LC.CandlestickSeries,{borderVisible:false,lastValue
 plots.line=chart.addSeries(LC.AreaSeries,{visible:false,lineWidth:2,lineColor:'#638fff',topColor:'#5287ff44',bottomColor:'#5287ff00',lastValueVisible:false,priceLineVisible:true});
 for(const id of ['fast','slow']){
   plots[id]=chart.addSeries(LC.LineSeries,{lineWidth:1.5,lastValueVisible:false,priceLineVisible:false,crosshairMarkerVisible:false});
-  $(id).onchange=()=>{plots[id].applyOptions({visible:$(id).checked});legend()};
+  $(id).onchange=()=>{plots[id].applyOptions({visible:$(id).checked});legend();if(typeof onSplitSync==='function')onSplitSync('flags')};
 }
 plots.vol=chart.addSeries(LC.HistogramSeries,{
   priceFormat:{type:'volume'},lastValueVisible:false,priceLineVisible:false,
@@ -191,6 +191,7 @@ function applyVolPaneState(){
 $('vol').onchange=()=>{
   if($('vol').checked&&volPaneState==='collapsed')volPaneState='normal';
   applyVolPaneState();
+  if(typeof onSplitSync==='function')onSplitSync('flags');
 };
 $('volCollapse').onclick=()=>{
   volPaneState=volPaneState==='collapsed'?'normal':'collapsed';
@@ -248,6 +249,7 @@ function setPriceScaleMode(mode){
   const lcMode=mode==='log'?LC.PriceScaleMode.Logarithmic:mode==='percent'?LC.PriceScaleMode.Percentage:LC.PriceScaleMode.Normal;
   chart.priceScale('right').applyOptions({mode:lcMode});
   updateScaleButtons();
+  if(typeof onSplitSync==='function')onSplitSync('flags');
   if(typeof preferences==='function')preferences();
 }
 $('scaleLog').onclick=()=>setPriceScaleMode(priceScaleMode==='log'?'normal':'log');
@@ -324,6 +326,7 @@ function theme(){
   plots.volMa10.applyOptions({color:css('purple')});
   times.up=css('up')+'a8';times.dn=css('dn')+'a8';
   if(rows.length) plots.vol.setData(rows.map(volumePoint));
+  if(typeof onSplitSync==='function')onSplitSync('theme');
 }
 function volumePoint(r){return {time:r.time,value:volVal(r.volume),color:times[dir(r.close-r.open)]}}
 function legend(){
@@ -422,8 +425,15 @@ async function captureChart(mode='copy'){
   ctx.fillText(wm,18,22);
   ctx.font='11px '+font;
   ctx.fillStyle=css('sub');
-  ctx.fillText($('ohlc').textContent||'',18,40);
-  ctx.fillText($('averages').textContent||'',18,56);
+  const ohlcLine=[...$('ohlc').children].map(el=>el.textContent).join('   ');
+  const avgLine=[...$('averages').children].map(el=>el.textContent).join('   ');
+  if(ohlcLine)ctx.fillText(ohlcLine,18,40);
+  if(avgLine)ctx.fillText(avgLine,18,56);
+  if(!$('volumeLabel').hidden){
+    const vr=$('volumeLabel').getBoundingClientRect();
+    const volLine=[...$('volumeLabel').children].map(el=>el.textContent).join('   ');
+    if(volLine)ctx.fillText(volLine,18,vr.top-rect.top+14);
+  }
   const badge=$('priceBadge');
   if(!badge.hidden){
     const br=badge.getBoundingClientRect();

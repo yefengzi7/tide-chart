@@ -39,6 +39,7 @@ function socket(endpoint,args,onData){
 function syncLastCandleWithPrice(px){
   if(replay||!rows.length||!Number.isFinite(px))return;
   const prev=rows.at(-1), oldClose=prev.close;
+  if(typeof barEnd==='function'&&Date.now()>=barEnd([prev.time*1000],period))return;
   if(prev.close===px)return;
   prev.close=px;
   if(px>prev.high)prev.high=px;
@@ -64,6 +65,7 @@ function setTicker(c,t){
   if(+t.ts<+tickers[c].ts)return;
   tickers[c]=t;quote(c);
   if(c===coin&&synced&&!replay)syncLastCandleWithPrice(+t.last);
+  if(typeof syncSplitPrice==='function')syncSplitPrice(c,+t.last);
 }
 function candleUpdate(a){
   if(!synced||replay)return;
@@ -190,6 +192,7 @@ function select(c,p){
     series.applyOptions({priceFormat:{type:'price',precision:precision[c],minMove:10**-precision[c]}});
   }
   draw(true);
+  if(typeof onSplitSync==='function')onSplitSync('select');
   const restore=prepareView();
   refresh().then(()=>{if(rows.length)restore()});statusLine();
   if(ready)preferences();
@@ -240,6 +243,7 @@ $('type').onclick=()=>{
   plots.candle.applyOptions({visible:!lineMode});plots.line.applyOptions({visible:lineMode});
   $('type').title=lineMode?'切换 K 线图':'切换折线图';
   $('type').querySelector('use').setAttribute('href',lineMode?'#line':'#chart-type');
+  if(typeof onSplitSync==='function')onSplitSync('flags');
 };
 $('theme').onclick=()=>{
   const light=document.documentElement.classList.toggle('light');

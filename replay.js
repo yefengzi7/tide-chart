@@ -61,14 +61,14 @@ async function switchReplayPeriod(p){
     if(!i||hasNextPeriod(bars[i-1],p,cutoff)){
       hint('该时刻没有可用的'+intervals[p][0]+'收盘数据，保留原周期');return;
     }
-    session.notes[period]={shapes,undos,hiddenInk};
+    session.notes[period]={shapes,undos,redos,hiddenInk};
     session.cache[p]=bars;
     session.bars=bars;
     session.start=closedIndex(bars,p,session.origin)||i;
     showPeriod(p);
     loadDrawings();
     if(session.notes[p]){
-      ({shapes,undos,hiddenInk}=session.notes[p]);
+      ({shapes,undos,redos=[],hiddenInk}=session.notes[p]);
       $('tool-hide').classList.toggle('selected',hiddenInk);
     }
     $('seek').max=bars.length;
@@ -140,6 +140,10 @@ function seekTo(index,reset=false,cutoff=null){
     scale.setVisibleLogicalRange({from:end-span,to:end});
   }
   const r=rows.at(-1),diff=r.close-r.open;
+  if(replay.sim){
+    replay.sim.trades=replay.sim.trades.filter(t=>t.exitTime<=r.time);
+    if(replay.sim.pos&&replay.sim.pos.time>r.time)replay.sim.pos=null;
+  }
   $('last').textContent=price(r.close);
   $('delta').textContent=signed(diff,precision[coin])+' ('+signed(diff/r.open*100)+'%)';
   $('last').className=$('delta').className=dir(diff);
@@ -186,7 +190,7 @@ function simOpen(side){
     if(sim.pos.side===side)return hint('当前已持有'+(side==='long'?'多单':'空单'));
     simClose();
   }
-  sim.pos={side,entry:r.close,time:r.time,barIdx:replay.index};
+  sim.pos={side,entry:r.close,time:r.time,entryCutoff:replay.cutoff};
   updateSimUI();
   hint('模拟开'+(side==='long'?'多':'空')+' @ '+price(r.close));
 }
@@ -194,10 +198,11 @@ function simClose(){
   if(!replay||!replay.sim.pos||!rows.length)return;
   const r=rows.at(-1), pos=replay.sim.pos;
   const pnl=simPnl(pos,r.close);
+  const barsHeld=Math.max(1,Math.round((replay.cutoff-(pos.entryCutoff||replay.cutoff))/(intervals[period][1]*1000)));
   replay.sim.trades.push({
     side:pos.side,entry:pos.entry,exit:r.close,
     entryTime:pos.time,exitTime:r.time,
-    pnl,bars:Math.max(1,replay.index-pos.barIdx)
+    pnl,bars:barsHeld
   });
   replay.sim.pos=null;
   updateSimUI();

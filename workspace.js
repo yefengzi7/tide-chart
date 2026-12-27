@@ -99,7 +99,9 @@ function preferences(){
   if(!ready)return;
   book.prefs={...book.prefs,light:document.documentElement.classList.contains('light'),lineMode,magnetic,
     fast:$('fast').checked,slow:$('slow').checked,vol:$('vol').checked,
-    volScaleMode,priceScaleMode};
+    volScaleMode,priceScaleMode,
+    splitMode:typeof splitMode==='boolean'?splitMode:false,
+    period2:typeof period2==='string'?period2:'15m'};
   if(!replay)Object.assign(book.prefs,{coin,period});
   persist();
 }
@@ -129,6 +131,10 @@ function applySettings(){
   magnetic=!!p.magnetic;
   $('tool-magnet').classList.toggle('selected',magnetic);
   select(coins.includes(p.coin)?p.coin:'BTC',periods.includes(p.period)?p.period:'4H');
+  if(typeof setSplitMode==='function'){
+    if(periods.includes(p.period2))period2=p.period2;
+    setSplitMode(!!p.splitMode);
+  }
 }
 async function startWorkspace(){
   const local=readCache();

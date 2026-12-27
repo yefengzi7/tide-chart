@@ -149,16 +149,21 @@ function atPointer(e){
   const rect=ink.getBoundingClientRect();
   const x=Math.max(0,Math.min(rect.width,e.clientX-rect.left));
   const y=Math.max(0,Math.min(rect.height,e.clientY-rect.top));
+  const rawLog=scale.coordinateToLogical(x);
+  const rawPrice=plots.candle.coordinateToPrice(y);
+  if(rawLog===null||rawPrice===null||!Number.isFinite(rawPrice))return null;
   const allowFuture=tool==='trend'||tool==='long'||tool==='short'||(drag&&(drag==='move'||['trend','long','short'].includes(shapes[selected]?.kind)));
-  const pos=Math.max(0,Math.round(scale.coordinateToLogical(x)));
+  const pos=Math.max(0,Math.round(rawLog));
   const index=allowFuture&&!picking?pos:Math.min(rows.length-1,pos);
-  let price=plots.candle.coordinateToPrice(y);
+  let price=rawPrice;
   const row=rows[index];
   if(!row)return {time:futureTime(rows.at(-1).time,index-rows.length+1,period),price};
   let nearest=13,snap=false;
   if(magnetic&&!picking&&drag!=='move'){
     for(const p of [row.high,row.low]){
-      const distance=Math.abs(plots.candle.priceToCoordinate(p)-y);
+      const coordP=plots.candle.priceToCoordinate(p);
+      if(coordP===null)continue;
+      const distance=Math.abs(coordP-y);
       if(distance<nearest){nearest=distance;price=p;snap=true}
     }
   }
@@ -168,6 +173,7 @@ ink.addEventListener('pointerdown',e=>{
   if(e.button!==0||!rows.length)return;
   e.preventDefault();e.stopPropagation();
   const pt=atPointer(e);
+  if(!pt)return;
   if(picking){beginReplay(pt.time);return}
   if(tool==='pointer'){
     selected=Number(e.target.dataset.shape);
@@ -218,33 +224,51 @@ ink.addEventListener('pointermove',e=>{
   if(!rows.length)return;
   if(drag&&shapes[selected]){
     const pt=atPointer(e),s=shapes[selected];
+    if(!pt)return;
     if(drag==='move'&&moveOrigin){
-      const dLog=logicalTime(pt.time)-moveOrigin.logical;
+      let dLog=logicalTime(pt.time)-moveOrigin.logical;
+      const useLog=priceScaleMode==='log'&&moveOrigin.price>0&&pt.price>0;
+      const ratio=useLog?pt.price/moveOrigin.price:1;
       const dPrice=pt.price-moveOrigin.price;
+      const keys=['a','b','c'].filter(k=>moveOrigin.snap[k]);
+      if(s.kind!=='level'){
+        const minLog=Math.min(...keys.map(k=>logicalTime(moveOrigin.snap[k].time)));
+        if(minLog+dLog<0)dLog=-minLog;
+      }
       if(!moveMoved&&(Math.abs(dLog)>=0.5||Math.abs(dPrice)>0)){checkpoint();moveMoved=true}
       if(moveMoved){
-        for(const key of ['a','b','c']){
-          if(!moveOrigin.snap[key])continue;
+        for(const key of keys){
           const orig=moveOrigin.snap[key];
           s[key]={
             time:s.kind==='level'?orig.time:timeAtLogical(logicalTime(orig.time)+dLog),
-            price:Math.max(1e-8,orig.price+dPrice)
+            price:Math.max(1e-8,useLog?orig.price*ratio:orig.price+dPrice)
           };
         }
       }
       return;
     }
     if(['long','short'].includes(s.kind)){
+      const isLong=s.kind==='long', eps=Math.max(1e-8,s.a.price*0.0002);
       if(drag==='a'){
         const dp=pt.price-s.a.price;
-        s.a=pt;
+        let nextPx=pt.price;
+        if(!e.shiftKey){
+          const lo=isLong?s.b.price+eps:s.c.price+eps;
+          const hi=isLong?s.c.price-eps:s.b.price-eps;
+          if(lo<hi)nextPx=Math.max(lo,Math.min(hi,nextPx));
+        }
+        s.a={time:pt.time,price:Math.max(1e-8,nextPx)};
         if(s.b.time<=s.a.time)s.b.time=timeAtLogical(logicalTime(s.a.time)+4);
         s.c.time=s.b.time;
         if(e.shiftKey){s.b.price=Math.max(1e-8,s.b.price+dp);s.c.price=Math.max(1e-8,s.c.price+dp)}
       }else{
-        s[drag]=pt;
+        let nextPx=pt.price;
+        if(drag==='b')nextPx=isLong?Math.min(s.a.price-eps,nextPx):Math.max(s.a.price+eps,nextPx);
+        else nextPx=isLong?Math.max(s.a.price+eps,nextPx):Math.min(s.a.price-eps,nextPx);
+        const nextTime=Math.max(timeAtLogical(logicalTime(s.a.time)+2),pt.time);
+        s[drag]={time:nextTime,price:Math.max(1e-8,nextPx)};
         const other=drag==='b'?'c':'b';
-        s[other].time=pt.time;
+        s[other].time=nextTime;
       }
       return;
     }
@@ -478,14 +502,16 @@ function positionFloatingBrush(w,h){
   }
   const s=shapes[selected];
   const a=coord(s.a), b=['level','text'].includes(s.kind)?a:coord(s.b);
+  const c=s.c?coord(s.c):null;
   if(!a||!b){brush.classList.remove('floating');brush.style.left='';brush.style.top='';return}
   brush.classList.add('floating');
   const cx=s.kind==='level'?w/2:(a[0]+b[0])/2;
-  const topY=Math.min(a[1],b[1]);
+  const ys=[a[1],b[1],...(c?[c[1]]:[])];
+  const topY=Math.min(...ys), botY=Math.max(...ys);
   const bw=brush.offsetWidth||360, bh=brush.offsetHeight||38;
   const left=Math.max(8,Math.min(Math.max(8,w-bw-8),cx-bw/2));
   let top=topY-bh-14;
-  if(top<54)top=Math.min(h-bh-12,Math.max(a[1],b[1])+16);
+  if(top<54)top=Math.min(h-bh-12,botY+16);
   top=Math.max(54,Math.min(Math.max(54,h-bh-10),top));
   brush.style.left=Math.round(left)+'px';
   brush.style.top=Math.round(top)+'px';
@@ -526,7 +552,11 @@ function linePriceAt(s,ts){
   if(s.kind==='level')return s.a.price;
   if(!s.b||s.b.time===s.a.time)return null;
   if(s.kind==='trend'&&!s.extendRight&&ts>Math.max(s.a.time,s.b.time))return null;
-  return s.a.price+(s.b.price-s.a.price)*(ts-s.a.time)/(s.b.time-s.a.time);
+  const t=(ts-s.a.time)/(s.b.time-s.a.time);
+  if(priceScaleMode==='log'&&s.a.price>0&&s.b.price>0){
+    return Math.exp(Math.log(s.a.price)+(Math.log(s.b.price)-Math.log(s.a.price))*t);
+  }
+  return s.a.price+(s.b.price-s.a.price)*t;
 }
 function checkAlerts(oldPx,newPx){
   if(replay||!rows.length||oldPx===newPx)return;
