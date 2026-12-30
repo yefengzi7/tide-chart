@@ -296,6 +296,11 @@ document.addEventListener('keydown',e=>{
   }
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){action('redo');e.preventDefault()}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='d'&&selected>=0){duplicateSelected();e.preventDefault()}
+  if(e.altKey&&!e.ctrlKey&&!e.metaKey){
+    const map={h:'level',t:'trend',f:'fib',r:'box',l:'long',s:'short'};
+    const next=map[e.key.toLowerCase()];
+    if(next){action(next);e.preventDefault()}
+  }
 });
 const fibLevels=[[0,'#91a1b8'],[.236,'#e47182'],[.382,'#edac46'],[.5,'#32ba91'],[.618,'#21afc6'],[.786,'#598ef8'],[1,'#aa87ee']];
 function line(x,y,u,v,color,dash='',width=1.45){
@@ -558,6 +563,22 @@ function linePriceAt(s,ts){
   }
   return s.a.price+(s.b.price-s.a.price)*t;
 }
+function playAlertTone(){
+  try{
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return;
+    const ctx=new AC(), now=ctx.currentTime;
+    for(const [freq,t] of [[880,0],[1174.66,0.14]]){
+      const osc=ctx.createOscillator(), gain=ctx.createGain();
+      osc.type='sine';osc.frequency.setValueAtTime(freq,now+t);
+      gain.gain.setValueAtTime(0.001,now+t);
+      gain.gain.exponentialRampToValueAtTime(0.14,now+t+0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001,now+t+0.28);
+      osc.connect(gain);gain.connect(ctx.destination);
+      osc.start(now+t);osc.stop(now+t+0.3);
+    }
+  }catch{}
+}
 function checkAlerts(oldPx,newPx){
   if(replay||!rows.length||oldPx===newPx)return;
   const nowTs=rows.at(-1).time;
@@ -570,7 +591,12 @@ function checkAlerts(oldPx,newPx){
     if(crossed){
       s.alert=false;changed=true;
       const labelName=s.name||tools[s.kind][0];
-      hint('价格预警触发：'+coin+'/USDT 触及「'+labelName+'」('+price(target)+')',6000);
+      const msg=displayPair(coin)+' 触及「'+labelName+'」('+price(target)+')';
+      hint('价格预警触发：'+msg,6000);
+      playAlertTone();
+      if('Notification' in window&&Notification.permission==='granted'){
+        try{new Notification('Tide 价格预警',{body:msg})}catch{}
+      }
     }
   }
   if(changed)save();
@@ -648,8 +674,12 @@ $('lock').onclick=()=>changeShape(selected,'locked',!shapes[selected].locked);
 $('alertBtn').onclick=()=>{
   const s=shapes[selected];
   if(!s)return;
-  changeShape(selected,'alert',!s.alert);
-  hint(s.alert?'已开启价格触线预警':'已关闭价格预警');
+  const next=!s.alert;
+  if(next&&'Notification' in window&&Notification.permission==='default'){
+    Notification.requestPermission().catch(()=>{});
+  }
+  changeShape(selected,'alert',next);
+  hint(next?'已开启价格触线预警（支持提示音与桌面通知）':'已关闭价格预警');
 };
 $('deleteShape').onclick=()=>action('remove');
 $('dismiss').onclick=()=>{selected=-1;setTool('pointer')};

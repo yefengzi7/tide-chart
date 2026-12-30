@@ -135,7 +135,7 @@ function legend2(){
   const r=rows2.find(b=>b.time===hover2)||rows2.at(-1);
   if(!r)return;
   const change=(r.close/r.open-1)*100, color=dir(r.close-r.open);
-  $('ohlc2').innerHTML='<span>'+coin+'/USDT · '+intervals[period2][0]+'</span><span>'+stamp2(r.time)+'</span>'+
+  $('ohlc2').innerHTML='<span>'+displayPair(coin)+' · '+intervals[period2][0]+'</span><span>'+stamp2(r.time)+'</span>'+
     ['open','high','low','close'].map((k,i)=>'<span>'+'开高低收'[i]+' <b style="font-weight:500" class="'+color+'">'+price(r[k])+'</b></span>').join('')+
     '<span class="'+color+'">'+signed(change)+'%</span>';
   $('averages2').innerHTML=['fast','slow'].map((id,i)=>$(id).checked?
@@ -240,7 +240,7 @@ function loadSplit(reset=true){
     history[c][p]=prior[0]&&+prior[0][0]>=edge-step?data.concat(prior.filter(a=>+a[0]<edge)):data;
     draw2(reset);
   }).catch(()=>{});
-  closeFeed2=socket('business',[{channel:'candle'+p,instId:c+'-USDT'}],(_,data)=>{
+  closeFeed2=socket('business',[{channel:'candle'+p,instId:instIdOf(c)}],(_,data)=>{
     if(gen!==splitGen||!splitMode||replay)return;
     for(const item of data.slice().reverse())candleUpdate2(item);
   });

@@ -4,6 +4,11 @@ const LC = LightweightCharts;
 const precision = {BTC:2, ETH:2, SOL:2, BNB:2, XRP:4, DOGE:5, HYPE:3};
 const defaultCoins = Object.keys(precision);
 let coins = [...defaultCoins];
+const isSwap = c => typeof c === 'string' && c.endsWith('.P');
+const baseSymbol = c => isSwap(c) ? c.slice(0, -2) : c;
+const instIdOf = c => isSwap(c) ? baseSymbol(c) + '-USDT-SWAP' : c + '-USDT';
+const keyFromInstId = id => id.endsWith('-USDT-SWAP') ? id.slice(0, -10) + '.P' : id.split('-')[0];
+const displayPair = c => isSwap(c) ? baseSymbol(c) + '/USDT 永续' : c + '/USDT';
 const intervals = {
   '1s':['1秒',1], '1m':['1分',60], '5m':['5分',300], '15m':['15分',900],
   '30m':['30分',1800], '1H':['1小时',3600], '2H':['2小时',7200],
@@ -29,7 +34,7 @@ function coinBadge(c){
   const txt=c.length<=2?c:c.slice(0,2);
   return '<circle cx="12" cy="12" r="12" fill="'+col+'"/><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Arial,sans-serif" fill="white">'+txt+'</text>';
 }
-const icon = c => '<svg class="coin" viewBox="0 0 24 24">'+(icons[c]||coinBadge(c))+'</svg>';
+const icon = c => {const b=baseSymbol(c);return '<svg class="coin" viewBox="0 0 24 24">'+(icons[b]||coinBadge(b))+'</svg>'};
 const css = key => getComputedStyle(document.documentElement).getPropertyValue('--'+key).trim();
 const fmt = (n,d=2) => Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
 const price = (n,c=coin) => fmt(n,precision[c]??4);
@@ -47,10 +52,22 @@ function tick(s,type){
 }
 const compact = n => n>1e8?fmt(n/1e8)+' 亿':n>1e4?fmt(n/1e4)+' 万':fmt(n);
 let coin='BTC', period='4H', lineMode=false, rows=[], hover, chartTime=0;
-const tickers={}, trades={}, history={}, plots={}, times={};
+const tickers={}, trades={}, history={}, plots={}, times={}, fundings={};
+function renderFunding(){
+  const box=$('fundingBox');
+  if(!box)return;
+  if(!isSwap(coin)||replay){box.hidden=true;return}
+  box.hidden=false;
+  const f=fundings[coin];
+  if(!f){$('funding').textContent='—';$('funding').className='';return}
+  const rate=f.rate*100;
+  const rem=Math.max(0,(f.nextTime-Date.now())/1000);
+  $('funding').textContent=(rate>=0?'+':'')+rate.toFixed(4)+'% · '+formatCountdown(rem);
+  $('funding').className=rate>=0?'up':'dn';
+}
 function ensureCoinData(c,prec){
   if(Number.isInteger(prec)&&prec>=0&&prec<=8)precision[c]=prec;
-  else if(precision[c]==null)precision[c]=4;
+  else if(precision[c]==null)precision[c]=precision[baseSymbol(c)]??4;
   if(!tickers[c]||!history[c]){
     const market=demo?sampleMarket(c,Math.max(0,coins.indexOf(c)),intervals):null;
     if(!tickers[c])tickers[c]=market?.ticker[0]||{ts:0};
@@ -65,8 +82,9 @@ function renderCoinLists(){
   $('pairs').replaceChildren();
   for(const c of coins){
     ensureCoinData(c);
-    $('watch').insertAdjacentHTML('beforeend','<button id="row'+c+'" class="watch"><span>'+icon(c)+c+'</span><span></span><span></span><span></span><span class="rmCoin" data-rm="'+c+'" title="移出自选">×</span></button>');
-    $('pairs').insertAdjacentHTML('beforeend','<button id="opt'+c+'">'+icon(c)+c+'/USDT</button>');
+    const tag=isSwap(c)?'<em class="perpTag">永续</em>':'';
+    $('watch').insertAdjacentHTML('beforeend','<button id="row'+c+'" class="watch"><span>'+icon(c)+baseSymbol(c)+tag+'</span><span></span><span></span><span></span><span class="rmCoin" data-rm="'+c+'" title="移出自选">×</span></button>');
+    $('pairs').insertAdjacentHTML('beforeend','<button id="opt'+c+'">'+icon(c)+displayPair(c)+'</button>');
     $('opt'+c).onclick=()=>select(c,period);
     $('row'+c).onclick=e=>{
       if(e.target.dataset.rm){e.stopPropagation();if(typeof removeCoin==='function')removeCoin(c);return}
@@ -77,7 +95,7 @@ function renderCoinLists(){
   }
   const addBtn=document.createElement('button');
   addBtn.className='addPairBtn';
-  addBtn.textContent='+ 搜索添加 OKX 币种…';
+  addBtn.textContent='+ 搜索添加 OKX 现货 / 永续…';
   addBtn.onclick=()=>{if(typeof openCoinSearch==='function')openCoinSearch()};
   $('pairs').append(addBtn);
 }
@@ -111,9 +129,11 @@ function quote(c){
   $('last').className=$('delta').className=dir(diff);
   $('high').textContent=price(t.high24h);
   $('low').textContent=price(t.low24h);
-  $('volume').textContent=compact(+t.vol24h);
-  $('turnover').textContent=compact(+t.volCcy24h);
-  document.title=price(t.last)+' '+coin+'/USDT · Tide';
+  const volBase=isSwap(c)?+t.volCcy24h:+t.vol24h;
+  const turnUsd=isSwap(c)?(+t.volCcy24h*(+t.last||0)):+t.volCcy24h;
+  $('volume').textContent=compact(volBase);
+  $('turnover').textContent=compact(turnUsd);
+  document.title=price(t.last)+' '+displayPair(coin)+' · Tide';
 }
 function tape(){
   $('tape').innerHTML=trades[coin].slice(0,36).map(t=>'<div class="tape"><span class="'+(t.side==='buy'?'up':'dn')+'">'+price(t.px)+'</span><span>'+fmt(t.sz,coin==='BTC'?6:4)+'</span><span>'+hms(t.ts)+'</span></div>').join('');

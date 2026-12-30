@@ -49,6 +49,7 @@
       <div class="metric">24h 最低<span id="low"></span></div>
       <div class="metric">24h 成交量 <small id="unit"></small><span id="volume"></span></div>
       <div class="metric">24h 成交额 (USDT)<span id="turnover"></span></div>
+      <div class="metric" id="fundingBox" hidden>资金费率 / 倒计时<span id="funding">—</span></div>
     </div>
     <div class="toolbar">
       <div id="periods"></div>
@@ -79,6 +80,7 @@
         </div>
       </div>
       <button id="home" title="恢复默认视图"><svg><use href="#reset"/></svg></button>
+      <button id="asideToggle" title="收起 / 展开右侧自选栏"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
       <button id="focus" title="展开或收起图表"><svg><use href="#expand"/></svg></button>
     </div>
     <div class="workspace">
@@ -211,8 +213,12 @@
 </dialog>
 <dialog id="coinDialog">
   <form method="dialog">
-    <div class="coinDialogHead"><b>添加 OKX 现货自选</b><button value="close" type="submit" aria-label="关闭">×</button></div>
-    <input id="coinSearch" type="search" placeholder="搜索币种代码，如 SUI、PEPE、LINK、ARB…" autocomplete="off" spellcheck="false">
+    <div class="coinDialogHead"><b>添加 OKX 自选（现货 / 永续合约）</b><button value="close" type="submit" aria-label="关闭">×</button></div>
+    <div class="coinTabs" role="tablist">
+      <button type="button" id="tabSpot" class="selected">现货 SPOT</button>
+      <button type="button" id="tabSwap">永续合约 SWAP（含美股 / 黄金）</button>
+    </div>
+    <input id="coinSearch" type="search" placeholder="搜索代码，如 NVDA、TSLA、XAU、SUI、BTC…" autocomplete="off" spellcheck="false">
     <div id="coinSearchMeta"></div>
     <div id="coinResults"></div>
   </form>

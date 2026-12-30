@@ -21,7 +21,7 @@ function validate(data){
   if(data?.version!==2||![data.items,data.views,data.prefs].every(x=>x&&typeof x==='object'&&!Array.isArray(x)))throw Error('备份格式不正确');
   for(const c of defaultCoins)if(!Object.hasOwn(data.items,c))data.items[c]=[];
   for(const c of Object.keys(data.items)){
-    if(!/^[A-Z0-9]{1,16}$/.test(c)||!Array.isArray(data.items[c]))throw Error('币种格式不正确');
+    if(!/^[A-Z0-9]{1,16}(\.P)?$/.test(c)||!Array.isArray(data.items[c]))throw Error('币种格式不正确');
     data.items[c].forEach(validShape);
     for(const p of periods){
       const v=data.views[c+p];
@@ -101,6 +101,7 @@ function preferences(){
     volScaleMode,priceScaleMode,
     watchlist:[...coins],
     precisions:Object.fromEntries(coins.map(c=>[c,precision[c]??4])),
+    hideAside:document.body.classList.contains('no-aside'),
     splitMode:typeof splitMode==='boolean'?splitMode:false,
     period2:typeof period2==='string'?period2:'15m'};
   if(!replay)Object.assign(book.prefs,{coin,period});
@@ -109,11 +110,13 @@ function preferences(){
 function applySettings(){
   const p=book.prefs;
   if(!demo&&Array.isArray(p.watchlist)){
-    const list=[...new Set(p.watchlist.filter(c=>typeof c==='string'&&/^[A-Z0-9]{1,16}$/.test(c)))];
+    const list=[...new Set(p.watchlist.filter(c=>typeof c==='string'&&/^[A-Z0-9]{1,16}(\.P)?$/.test(c)))];
     if(list.length)coins=list;
   }
   for(const c of coins)ensureCoinData(c,p.precisions?.[c]);
   renderCoinLists();
+  document.body.classList.toggle('no-aside',!!p.hideAside);
+  $('asideToggle').classList.toggle('selected',!!p.hideAside);
   document.documentElement.classList.toggle('light',!!p.light);
   $('theme').querySelector('use').setAttribute('href',p.light?'#moon':'#sun');
   theme();
